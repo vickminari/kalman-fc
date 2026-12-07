@@ -4,6 +4,8 @@ Decisões técnicas tomadas durante o desenvolvimento, com o contexto, as altern
 
 > Esta pasta entra no repositório desde 22/11/2026, para os dois integrantes trabalharem com o mesmo registro. Alguns reports citam arquivos que **não** estão no repositório: os planos da dupla (`plano_de_trabalho.md`, `plano_limpeza_kalman.md`, na pasta de fora do repositório), as saídas em `outputs/` e os vídeos em `videos/` (ignorados pelo git; os vídeos estão no Drive, link no README). As saídas citadas se regeneram com os comandos indicados em cada report.
 
+> **Código dos experimentos de chute e bola aérea (reports 019–027 e 030–036):** os scripts (`experiments/aerial_*`, `kick_*`, `large_ball_reserve`, `on_demand_gate`, `hierarchical_recovery`, `validate_new_video`), os testes deles e `data/annotations_aerial/` ficam no branch **`experimentos`**. Nenhum entrou no pipeline; o `main` guarda só os reports, como registro do que foi tentado.
+
 ## Formato
 
 Cada arquivo segue o mesmo esqueleto:
@@ -38,8 +40,24 @@ As medidas em pixels são na **resolução de processamento** (640 px de largura
 | [016](016-e1-trajetoria-crua-x-filtrada.md) | E1: detector bruto × medição aceita × estimativa; o filtro cobre as falhas (+7–12 pontos na bola) e tira ~25% do tremor | 23/11/2026 |
 | [017](017-e3-oclusao.md) | E3: oclusão simulada de 10/20/30 quadros e oclusões naturais; região de busca pela covariância com teto de 60 px; `max_dark` 20 confirmado | 23/11/2026 |
 | [018](018-reproducao-no-macos.md) | Reprodução no macOS com os dois vídeos originais e comparação entre OpenCV 5.0 e 5.1 | 23/11/2026 |
+| [019](019-latencia-cpu-e-bola-aerea.md) | Tempo de renderização na CPU e prova de conceito de candidatos por movimento para chutes aéreos | 23/11/2026 |
+| [020](020-ablacao-de-deteccao-aerea.md) | Ablação de propostas por movimento, histograma HSV e associação de bola aérea | 23/11/2026 |
+| [021](021-confirmacao-temporal-de-bola-aerea.md) | Confirmação temporal, HSV e prior do Kalman com dois chutes revistos quadro a quadro | 23/11/2026 |
+| [022](022-protecao-da-trilha-original.md) | Arbitragem que preserva a trilha original e limita os falsos da recuperação aérea | 23/11/2026 |
+| [023](023-medicao-em-mudancas-de-direcao.md) | Diagnóstico do detector, score e gate nas mudanças bruscas de direção | 23/11/2026 |
+| [024](024-retomada-do-kalman-apos-chute.md) | Retomada do Kalman com uma sequência de candidatas após o chute | 23/11/2026 |
+| [025](025-borrao-na-retomada-de-chutes.md) | Score e forma locais para recuperar medições borradas nos chutes | 23/11/2026 |
+| [026](026-blobs-locais-apos-a-retomada.md) | Blobs, HSV e prior como reserva local depois da retomada | 23/11/2026 |
+| [027](027-latencia-da-trilha-protegida.md) | Latência com minimapa e execução sob demanda da segunda trilha | 23/11/2026 |
 | [028](028-novas-marcacoes-manuais-do-lateral.md) | Avaliação das 494 novas marcações manuais do lateral com as saídas fixas | 23/11/2026 |
 | [029](029-diagnostico-do-detector-com-rotulos-densos.md) | Diagnóstico das falhas de geração do detector com o lateral completo | 24/11/2026 |
+| [030](030-reserva-da-bola-grande.md) | Reserva de área maior com associação dentro da elipse e confirmação temporal | 24/11/2026 |
+| [031](031-falhas-com-bola-lenta-no-gramado.md) | Erros com bola lenta no gramado e piloto de contraste e morfologia | 24/11/2026 |
+| [032](032-janela-de-busca-no-fim-do-lateral.md) | Efeito do tamanho da elipse de busca no trecho após 2:00 | 24/11/2026 |
+| [033](033-recuperacao-hierarquica-por-aparencia-e-elipse.md) | Recuperação sob demanda com janela maior, área e verificação de aparência | 24/11/2026 |
+| [034](034-elipse-sob-demanda-no-quadro-atual.md) | Elipse sob demanda e correção com a medição do quadro atual | 24/11/2026 |
+| [035](035-estampas-na-faixa-da-parede.md) | Falhas depois de 2:00 e proposta por contraste de estampa perto da parede | 24/11/2026 |
+| [036](036-mascara-complementar-com-branco-local.md) | Máscara complementar com estampa mais seletiva e branco no entorno imediato | 24/11/2026 |
 
 ## Decisões de planejamento (fora do código)
 
