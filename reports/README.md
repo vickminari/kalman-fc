@@ -64,6 +64,8 @@ As medidas em pixels são na **resolução de processamento** (640 px de largura
 | [040](040-cool-com-balanco-de-branco.md) | `cool` com balanço de branco por quadro; "só pixels saturados" descartado; score do lateral retreinado (aceitas com bola invisível no `lateral_c`: 20 → 9; cobertura igual) | 06/12/2026 |
 | [041](041-onde-a-trilha-perde-a-bola.md) | Onde a trilha perde a bola (oráculos): sem falsos +0,9 ponto; sem corte da bola pelo score +11,7 no `lateral_c`; a causa é a segmentação parcial da bola | 06/12/2026 |
 | [042](042-segmentacao-do-branco-nos-dois-videos.md) | Segmentação do branco (limiar mais baixo e histerese) nos dois vídeos: gera mais a bola, mas a funde com os pés; com a mesma limpeza, nenhuma variante melhora (resultado negativo) | 06/12/2026 |
+| [043](043-deteccao-guiada-pelo-kalman.md) | Detecção guiada pelo Kalman (busca local por NCC na elipse e retomada tolerante): medição na bola +4–7 pontos, estimativa < +1; o gargalo é a retomada pelo detector global | 06/12/2026 |
+| [044](044-eigenbolas-pca-e-svm.md) | Eigenbolas (PCA/DFFS) e SVM linear para separar bola × falsos: não superam o score atual de forma relevante (±2–4 pontos); o teto continua sendo a geração | 06/12/2026 |
 | [045](045-varios-limiares-de-branco.md) | Vários limiares de branco (fica a mancha mais redonda): geração 69 → 81% (CL) e 67 → 78% (LC); trilha CL 79,4 → 81,7 e LC 64,5 → 70,6 | 06/12/2026 |
 
 ## Decisões de planejamento (fora do código)
