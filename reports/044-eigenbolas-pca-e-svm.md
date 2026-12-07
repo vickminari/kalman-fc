@@ -55,3 +55,7 @@ Teto (bola entre as candidatas HSV) na metade de teste: 63,6% no CL e 70,3% no L
 - **Eigenbolas por janela deslizante como gerador:** descartadas. A DFFS sozinha separa pior que tudo, e numa janela deslizante pelo quadro inteiro os falsos seriam ainda mais numerosos.
 - **SVM linear no lugar da logística:** o desempenho seria equivalente, com a vantagem de ser uma técnica da disciplina. É uma escolha de apresentação, não de resultado.
 - A melhora considerável que falta continua dependendo da **geração** das candidatas. Ela já foi testada por máscara ([042](042-segmentacao-do-branco-nos-dois-videos.md)), resolução ([041](041-onde-a-trilha-perde-a-bola.md), revisão) e busca guiada ([043](043-deteccao-guiada-pelo-kalman.md)).
+
+## Revisão (07/12) — troca direta medida
+
+A frase "SVM linear no lugar da logística: o desempenho seria equivalente" era uma expectativa. O [046](046-svm-linear-no-score-combinado.md) mediu a troca sobre os mesmos 8 atributos: o SVM tem AUC um pouco maior (0,9974 × 0,9957), mas no ponto de operação deixa passar 3× mais falsos com a mesma recall. No pipeline, o melhor SVM empata na estimativa (81,2 × 81,7% no CL, 71,2 × 70,6% no LC) e aceita 2× a 4× mais medições com a bola invisível. A logística continua.

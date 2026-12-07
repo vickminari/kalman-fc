@@ -1,6 +1,6 @@
 """Score combinado dos candidatos (o "quanto isto parece a bola").
 
-Combina, numa regressão logística (classificador linear), atributos que o experimento
+Combina, num classificador linear, atributos que o experimento
 experiments/candidate_features.py mostrou que separam a bola dos falsos positivos:
 
     score, circularidade, brancura, grama no anel   (do detector HSV)
@@ -9,6 +9,11 @@ experiments/candidate_features.py mostrou que separam a bola dos falsos positivo
     ajuste ao tamanho esperado pela linha da imagem   (prior de perspectiva: log d = a + b·y)
 
     z = w0 + Σ wi · (xi − μi) / σi        p = 1 / (1 + e^(−z))
+
+Desde 07/12 (report 046) os pesos vêm de um SVM linear (experiments/svm_scorer.py),
+com a margem calibrada por Platt para virar probabilidade; antes vinham de uma regressão
+logística (experiments/candidate_features.py; modelo em ..._logistica.json). Os dois
+têm a mesma forma acima, por isso esta classe serve para ambos.
 
 Os pesos, a padronização, o molde LSS e o prior de tamanho são ajustados num trecho de
 TREINO do vídeo e salvos em JSON (data/models/). No pipeline:
