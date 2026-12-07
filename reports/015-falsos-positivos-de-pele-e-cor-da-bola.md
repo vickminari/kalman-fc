@@ -128,3 +128,7 @@ Ablação do lateral ("melhor = bola" / falsos por quadro): atributos do detecto
 - **A cor tira os falsos da associação:** no centro, nenhuma medição é aceita com a bola invisível; as trilhas caem pela metade.
 - **No centro, o "na bola" do teste quase não muda** (68,3 e 71,1%), mas o vídeo todo sobe 3–4 pontos. No teste do centro, o gargalo é o recall do detector (a bola não está entre os candidatos), não os falsos.
 - **Menos episódios no escuro de 10–30 quadros recuperados:** com menos falsos aceitos, há menos interrupções e menos "recuperações". Para o E3 continuam 6–13 oclusões naturais de 10–30 quadros atravessadas por vídeo e filtro.
+
+## Revisão (06/12)
+
+O `lateral_c`, gravado em outro dia com a câmera em modo automático, mostrou que o `cool` mede sobretudo o **tom do branco da bola** (saturação ≈ 10), e não a estampa azul. A matiz mediana desse branco é 119 no `campo_lateral` e 38 no `lateral_c` ([039](039-por-que-o-lateral-c-e-pior.md)). Contar só os pixels saturados piorou o atributo. Desde 06/12, o `cool` é medido depois de um balanço de branco por quadro, que leva os brancos da cena ao cinza (`DetectorParams.cool_white_balance`). Detalhes e números no [040](040-cool-com-balanco-de-branco.md).

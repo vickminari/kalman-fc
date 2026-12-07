@@ -47,6 +47,20 @@ class DetectorParams:
     white_s_ratio: float = 0.5
     white_v_min: int = 120
     white_v_offset: int = 30
+    # Crescimento do branco por histerese (report 042). A metade da bola na sombra fica
+    # abaixo do limiar de V e a máscara vira um crescente. Pixels com V até
+    # `white_grow_delta` abaixo do limiar entram, mas só se estiverem a até `white_grow_px`
+    # (px a 640) de um pixel branco "forte". 0 desliga.
+    white_grow_delta: int = 0
+    white_grow_px: float = 3.0
+    # Vários limiares de V (report 045). Com um limiar só, a bola sai cortada (limiar alto:
+    # só a parte iluminada) ou fundida com o pé (limiar baixo). Com `white_v_offsets`, a
+    # segmentação roda uma vez por offset (V mín. = V da grama + offset). Candidatas de
+    # níveis diferentes no mesmo lugar são o mesmo objeto, e fica a MAIS REDONDA (ideia do
+    # MSER: a região "boa" é a que tem a forma certa em algum limiar). Vazio = só
+    # `white_v_offset`, o comportamento anterior a 06/12.
+    # Padrão desde 06/12 (report 045, configuração A): 4 níveis.
+    white_v_offsets: tuple[int, ...] = (40, 30, 20, 10)
     # forma (área em px² na resolução de referência de 640 px de largura)
     area_min: float = 8.0
     area_max: float = 900.0
@@ -63,6 +77,14 @@ class DetectorParams:
     # parede e grama ficam em matizes quentes. Não filtra: vira atributo do score combinado.
     cool_h: tuple[int, int] = (85, 150)
     cool_v_min: int = 60
+    # Revisão de 06/12 (report 040): o branco da bola tem saturação ~10, então a matiz dele
+    # é só o "tom" do branco e muda de uma gravação para outra (azulado num vídeo, amarelado
+    # no outro). Antes de medir o `cool`, um balanço de branco por quadro (white_balance_gains)
+    # deixa os brancos da cena (parede, rede, linhas) cinza neutro. A máscara de branco e
+    # o resto do detector continuam usando o quadro original.
+    cool_white_balance: bool = True
+    wb_s_max: int = 40               # pixel de referência: quase sem saturação...
+    wb_v_min: int = 150              # ...e claro
     # subtração de fundo (só com câmera fixa)
     use_mog2: bool = False
 
@@ -134,43 +156,60 @@ class BallDetector:
         mask = (rows >= top[None, :]).astype(np.uint8) * 255
         return mask, top
 
-    def white_thresholds(self, hsv: np.ndarray, grass: np.ndarray) -> tuple[int, int]:
-        """(S máx., V mín.) dos pixels brancos, relativos à grama deste quadro."""
+    def white_thresholds(self, hsv: np.ndarray, grass: np.ndarray,
+                         v_offset: int | None = None) -> tuple[int, int]:
+        """(S máx., V mín.) dos pixels brancos, relativos à grama deste quadro.
+
+        `v_offset` substitui `white_v_offset` (usado pelos vários limiares, report 045).
+        """
         p = self.p
+        off = p.white_v_offset if v_offset is None else v_offset
         g = hsv[::4, ::4][grass[::4, ::4] > 0]  # amostra esparsa basta para a mediana
         if len(g) < 100:
             return p.white_s_max, p.white_v_min
         s_med, v_med = np.median(g[:, 1]), np.median(g[:, 2])
         s_max = int(min(p.white_s_max, p.white_s_ratio * s_med))
-        v_min = int(min(250, max(p.white_v_min, v_med + p.white_v_offset)))
+        v_min = int(min(250, max(p.white_v_min, v_med + off)))
         return s_max, v_min
 
-    def white_mask(self, hsv: np.ndarray, grass: np.ndarray | None = None) -> np.ndarray:
+    def white_mask(self, hsv: np.ndarray, grass: np.ndarray | None = None,
+                   v_offset: int | None = None) -> np.ndarray:
         p = self.p
         s_max, v_min = (p.white_s_max, p.white_v_min) if grass is None \
-            else self.white_thresholds(hsv, grass)
+            else self.white_thresholds(hsv, grass, v_offset)
         lo = np.array([0, 0, v_min], np.uint8)
         hi = np.array([180, s_max, 255], np.uint8)
         return cv2.inRange(hsv, lo, hi)
 
-    # ------------------------------------------------------------------ detecção
-    def detect(self, frame_bgr: np.ndarray, keep_masks: bool = False) -> Detection:
+    def grow_white(self, hsv: np.ndarray, grass: np.ndarray, white: np.ndarray,
+                   scale: float = 1.0) -> np.ndarray:
+        """Histerese: completa a máscara forte com pixels um pouco mais escuros vizinhos a ela.
+
+        Limiar fraco = limiar forte de V menos `white_grow_delta` (mesmo S máx.). O pixel
+        fraco só entra se estiver a até `white_grow_px` de um pixel forte, para completar a
+        bola sem espalhar o branco pela grama clara.
+        """
         p = self.p
-        h, w = frame_bgr.shape[:2]
-        scale = w / p.reference_width
+        s_max, v_min = self.white_thresholds(hsv, grass)
+        weak = cv2.inRange(hsv, np.array([0, 0, max(0, v_min - p.white_grow_delta)], np.uint8),
+                           np.array([180, s_max, 255], np.uint8))
+        r = max(1, int(round(p.white_grow_px * scale)))
+        near = cv2.dilate(white, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+        return cv2.bitwise_or(white, cv2.bitwise_and(weak, near))
+
+    def _components(self, white: np.ndarray, fmask: np.ndarray, grass: np.ndarray,
+                    hsv_cool: np.ndarray, fg: np.ndarray | None, scale: float,
+                    max_area: float) -> tuple[list["Candidate"], np.ndarray]:
+        """Máscara de branco -> candidatas: campo, morfologia, componentes e filtros de forma.
+
+        Devolve as candidatas e a máscara final de candidatas.
+        """
+        p = self.p
+        h, w = white.shape[:2]
         area_scale = scale * scale
-
-        hsv = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV)
-        grass = self.grass_mask(hsv)
-        fmask, top = self.field_mask(grass, scale)
-        white = self.white_mask(hsv, grass)
         cand = cv2.bitwise_and(white, fmask)
-
-        if self._mog2 is not None:
-            fg = self._mog2.apply(frame_bgr)
-            fg = np.where(fg == 255, 255, 0).astype(np.uint8)  # descarta sombras (127)
+        if fg is not None:
             cand = cv2.bitwise_and(cand, fg)
-
         # fechamento preenche os detalhes coloridos da bola; abertura tira ruído da grama
         kc = max(3, int(round(p.close_size * scale)) | 1)
         cand = cv2.morphologyEx(cand, cv2.MORPH_CLOSE,
@@ -179,10 +218,10 @@ class BallDetector:
                                 cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
 
         n, labels, stats, cents = cv2.connectedComponentsWithStats(cand, connectivity=8)
-        cands: list[Candidate] = []
+        out: list[Candidate] = []
         for i in range(1, n):
             x0, y0, bw, bh, area = stats[i]
-            if not (p.area_min * area_scale <= area <= p.area_max * area_scale):
+            if not (p.area_min * area_scale <= area <= max_area):
                 continue
             aspect = max(bw, bh) / max(1, min(bw, bh))
             if aspect > p.aspect_max:
@@ -207,14 +246,82 @@ class BallDetector:
                 continue
 
             cx, cy = cents[i]
-            cool = cool_fraction(hsv, cx, cy, np.sqrt(area / np.pi), p.cool_h, p.cool_v_min)
-            cands.append(Candidate(float(cx), float(cy), float(area), int(bw), int(bh),
-                                   min(circ, 1.0), whiteness, ring_grass, cool))
+            cool = cool_fraction(hsv_cool, cx, cy, np.sqrt(area / np.pi), p.cool_h, p.cool_v_min)
+            candidate = Candidate(float(cx), float(cy), float(area), int(bw), int(bh),
+                                  min(circ, 1.0), whiteness, ring_grass, cool)
+            out.append(candidate)
+        return out, cand
+
+    # ------------------------------------------------------------------ detecção
+    def detect(self, frame_bgr: np.ndarray, keep_masks: bool = False) -> Detection:
+        p = self.p
+        h, w = frame_bgr.shape[:2]
+        scale = w / p.reference_width
+        max_area = p.area_max * scale * scale
+
+        hsv = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV)
+        grass = self.grass_mask(hsv)
+        fmask, top = self.field_mask(grass, scale)
+        # HSV só para o atributo de cor, com o branco da cena neutralizado (report 040)
+        hsv_cool = hsv
+        if p.cool_white_balance:
+            gains = white_balance_gains(frame_bgr, hsv, p.wb_s_max, p.wb_v_min)
+            if gains is not None:
+                balanced = np.clip(frame_bgr * gains, 0, 255).astype(np.uint8)
+                hsv_cool = cv2.cvtColor(balanced, cv2.COLOR_BGR2HSV)
+        fg = None
+        if self._mog2 is not None:
+            fg = self._mog2.apply(frame_bgr)
+            fg = np.where(fg == 255, 255, 0).astype(np.uint8)  # descarta sombras (127)
+
+        levels = p.white_v_offsets or (p.white_v_offset,)
+        pool: list[Candidate] = []
+        white = cand = None
+        for off in levels:
+            w_k = self.white_mask(hsv, grass, off)
+            if p.white_grow_delta > 0:
+                w_k = self.grow_white(hsv, grass, w_k, scale)
+            c_k, m_k = self._components(w_k, fmask, grass, hsv_cool, fg, scale, max_area)
+            pool += c_k
+            if white is None:                        # máscaras guardadas: as do 1º nível
+                white, cand = w_k, m_k
+        if len(levels) > 1:
+            pool = merge_levels(pool)
 
         masks = {}
         if keep_masks:
             masks = {"grass": grass, "field": fmask, "white": white, "candidates": cand}
-        return Detection(cands, masks, top)
+        return Detection(pool, masks, top)
+
+
+def merge_levels(pool: list["Candidate"]) -> list["Candidate"]:
+    """Junta as candidatas dos vários limiares: no mesmo lugar, fica a mais redonda.
+
+    Duas candidatas são o mesmo objeto se o centro de uma cai dentro do raio da outra.
+    Ordem de preferência: circularidade (desempate: maior área, a bola mais inteira).
+    """
+    order = sorted(pool, key=lambda c: (c.circularity, c.area), reverse=True)
+    kept: list[Candidate] = []
+    for c in order:
+        r = np.sqrt(c.area / np.pi)
+        if all(np.hypot(c.x - k.x, c.y - k.y) > max(r, np.sqrt(k.area / np.pi)) for k in kept):
+            kept.append(c)
+    return kept
+
+
+def white_balance_gains(bgr: np.ndarray, hsv: np.ndarray, s_max: int = 40,
+                        v_min: int = 150) -> np.ndarray | None:
+    """Ganho por canal (B, G, R) que deixa cinza a mediana dos brancos da cena.
+
+    Referência: pixels com S < s_max e V >= v_min (parede, rede, linhas, a própria bola).
+    Ganho = média dos três canais / canal, então o brilho médio não muda.
+    Devolve None se houver poucos pixels de referência (< 0,5% do quadro).
+    """
+    ref = (hsv[..., 1] < s_max) & (hsv[..., 2] >= v_min)
+    if ref.sum() < 0.005 * ref.size:
+        return None
+    med = np.median(bgr[ref].astype(np.float32), axis=0)
+    return (med.mean() / np.maximum(med, 1.0)).astype(np.float32)
 
 
 def cool_fraction(hsv: np.ndarray, x: float, y: float, r: float,

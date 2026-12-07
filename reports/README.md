@@ -36,7 +36,7 @@ As medidas em pixels são na **resolução de processamento** (640 px de largura
 | [012](012-visualizacao-honesta-da-predicao.md) | Visualização honesta da predição no escuro: rastro sólido só com medição, predição tracejada e esmaecida por até 10 quadros | 22/11/2026 |
 | [013](013-limites-fisicos-no-f2.md) | Limites físicos no F2: velocidade máxima de 20 m/s; `max_dark` fica 20 (E3); replay da trilha sobre candidatos em cache | 22/11/2026 |
 | [014](014-e2-sigma-a-e-ruido-de-processo-adaptativo.md) | E2 (três σa) e ruído de processo adaptativo; padrões novos: F1 σa = 2000 e F2 σa = 40 m/s², com detecção de manobra | 22/11/2026 |
-| [015](015-falsos-positivos-de-pele-e-cor-da-bola.md) | Falsos positivos de pele medidos; a cor da bola (`cool`, matiz fria) entra no score combinado; modelos retreinados | 22/11/2026 |
+| [015](015-falsos-positivos-de-pele-e-cor-da-bola.md) | Falsos positivos de pele medidos; a cor da bola (`cool`, matiz fria) entra no score combinado; modelos retreinados. Revisão de 06/12: `cool` com balanço de branco ([040](040-cool-com-balanco-de-branco.md)) | 22/11/2026 |
 | [016](016-e1-trajetoria-crua-x-filtrada.md) | E1: detector bruto × medição aceita × estimativa; o filtro cobre as falhas (+7–12 pontos na bola) e tira ~25% do tremor | 23/11/2026 |
 | [017](017-e3-oclusao.md) | E3: oclusão simulada de 10/20/30 quadros e oclusões naturais; região de busca pela covariância com teto de 60 px; `max_dark` 20 confirmado | 23/11/2026 |
 | [018](018-reproducao-no-macos.md) | Reprodução no macOS com os dois vídeos originais e comparação entre OpenCV 5.0 e 5.1 | 23/11/2026 |
@@ -61,6 +61,10 @@ As medidas em pixels são na **resolução de processamento** (640 px de largura
 | [037](037-novos-videos-da-lateral.md) | Novos vídeos da lateral (`lateral_b` 4K/60 fps, `lateral_c` 1080p/30 fps), marcação de todos os quadros e saída do `campo_centro` | 06/12/2026 |
 | [038](038-validacao-no-lateral-c.md) | Validação no `lateral_c` (marcado inteiro, sem ajuste): 64,5% na bola contra 77–80% no `campo_lateral`; o score corta a bola por causa do `cool` mais baixo | 06/12/2026 |
 | [039](039-por-que-o-lateral-c-e-pior.md) | Por que o `lateral_c` é pior: não é limiar; o `cool` mede o tom do branco (balanço de branco automático) e a cena tem pés calçados e a base da rede como falsos | 06/12/2026 |
+| [040](040-cool-com-balanco-de-branco.md) | `cool` com balanço de branco por quadro; "só pixels saturados" descartado; score do lateral retreinado (aceitas com bola invisível no `lateral_c`: 20 → 9; cobertura igual) | 06/12/2026 |
+| [041](041-onde-a-trilha-perde-a-bola.md) | Onde a trilha perde a bola (oráculos): sem falsos +0,9 ponto; sem corte da bola pelo score +11,7 no `lateral_c`; a causa é a segmentação parcial da bola | 06/12/2026 |
+| [042](042-segmentacao-do-branco-nos-dois-videos.md) | Segmentação do branco (limiar mais baixo e histerese) nos dois vídeos: gera mais a bola, mas a funde com os pés; com a mesma limpeza, nenhuma variante melhora (resultado negativo) | 06/12/2026 |
+| [045](045-varios-limiares-de-branco.md) | Vários limiares de branco (fica a mancha mais redonda): geração 69 → 81% (CL) e 67 → 78% (LC); trilha CL 79,4 → 81,7 e LC 64,5 → 70,6 | 06/12/2026 |
 
 ## Decisões de planejamento (fora do código)
 

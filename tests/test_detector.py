@@ -81,3 +81,67 @@ def test_scorer_reads_cool_attribute():
     cands = [Candidate(1, 1, 10, 3, 3, 1, 1, 1, cool=0.7), Candidate(1, 1, 10, 3, 3, 1, 1, 1)]
     X = sc.feature_matrix(cands, np.zeros(2), None, 640)
     assert np.allclose(X[:, 0], [0.7, 0.0])
+
+
+def test_white_balance_gains_neutralize_tinted_white():
+    """Um branco amarelado vira cinza: o canal azul ganha, o vermelho perde."""
+    import cv2
+    from src.detector import white_balance_gains
+    img = np.full((40, 40, 3), (200, 215, 225), np.uint8)       # BGR: branco quente
+    g = white_balance_gains(img, cv2.cvtColor(img, cv2.COLOR_BGR2HSV))
+    assert g is not None and g[0] > 1 > g[2]
+    out = img[0, 0] * g
+    assert np.ptp(out) < 1.0                                       # canais iguais = cinza
+    assert abs(out.mean() - img[0, 0].mean()) < 1.0                # brilho médio mantido
+
+
+def test_white_balance_gains_need_reference_pixels():
+    import cv2
+    from src.detector import white_balance_gains
+    grass = np.full((40, 40, 3), (40, 140, 60), np.uint8)
+    assert white_balance_gains(grass, cv2.cvtColor(grass, cv2.COLOR_BGR2HSV)) is None
+
+
+def test_grow_white_completes_shaded_half_only_near_strong_white():
+    """A metade escura de um disco entra; uma mancha escura isolada, não."""
+    from src.detector import DetectorParams
+    img = np.zeros((120, 160, 3), np.uint8)
+    img[:] = (40, 130, 60)                                   # grama (BGR), V ~130
+    cv2.circle(img, (60, 60), 8, (215, 215, 215), -1)         # bola: metade clara...
+    img[61:70, 50:71][np.hypot(*np.mgrid[61:70, 50:71] - np.array([[[60]], [[60]]])) <= 8] = (145, 145, 145)  # ...metade na sombra (V 145 < 160)
+    cv2.circle(img, (130, 60), 5, (145, 145, 145), -1)        # mancha escura isolada
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    det = BallDetector(DetectorParams(white_grow_delta=25, white_grow_px=3))
+    grass = det.grass_mask(hsv)
+    strong = det.white_mask(hsv, grass)
+    grown = det.grow_white(hsv, grass, strong)
+    assert strong[63, 60] == 0 and grown[63, 60] == 255      # sombra a 2-3 px do branco forte entra
+    assert grown[68, 60] == 0                                # além de white_grow_px, não
+    assert grown[60, 130] == 0                               # mancha isolada continua fora
+    assert (grown >= strong).all()                           # só acrescenta pixels
+
+
+def test_merge_levels_keeps_roundest_per_object():
+    from src.detector import Candidate, merge_levels
+    crescent = Candidate(50, 50, 40, 10, 5, 0.50, 0.9, 0.9, 0.0)    # limiar alto: meia bola
+    full = Candidate(50, 52, 110, 12, 12, 0.85, 0.9, 0.9, 0.0)      # limiar médio: bola inteira
+    other = Candidate(120, 40, 60, 9, 9, 0.70, 0.9, 0.9, 0.0)       # outro objeto
+    kept = merge_levels([crescent, full, other])
+    assert kept == [full, other]
+
+
+def test_multi_threshold_recovers_shaded_ball():
+    """Bola com metade na sombra: com um limiar só, sai um crescente (ou nada); com vários, inteira."""
+    from src.detector import DetectorParams
+    img = make_scene()                                   # grama com V ~110
+    yy, xx = np.mgrid[:img.shape[0], :img.shape[1]]
+    disc = np.hypot(xx - 300, yy - 250) <= 7
+    img[disc & (yy <= 250)] = (235, 235, 235)            # metade iluminada
+    img[disc & (yy > 250)] = (130, 130, 130)             # metade na sombra: V 130 < 110 + 30
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    single = BallDetector(DetectorParams(white_v_offsets=())).detect(img).candidates
+    multi = BallDetector(DetectorParams(white_v_offsets=(30, 10))).detect(img).candidates
+    big = lambda cs: max((c.area for c in cs), default=0)
+    assert big(multi) > 1.5 * big(single)
+    near = [c for c in multi if abs(c.x - 300) < 3 and abs(c.y - 250) < 3]
+    assert len(near) == 1 and 11 < near[0].diameter < 17

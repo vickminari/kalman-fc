@@ -51,18 +51,22 @@ def collect(video: str, scorer_path: str, width: int = 640, cache: Path | None =
     """
     # o cache vale para este modelo de score (conteúdo do arquivo) e esta resolução
     scorer_hash = hashlib.sha1(Path(scorer_path).read_bytes()).hexdigest()
+    # os parâmetros do detector também mudam as candidatas (ex.: vários limiares, report 045)
+    detector_key = repr(DetectorParams())
     if cache is not None and cache.exists():
         data = pickle.loads(cache.read_bytes())
-        if data.get("scorer_hash") == scorer_hash and data.get("width") == width:
+        if (data.get("scorer_hash") == scorer_hash and data.get("width") == width
+                and data.get("detector") == detector_key):
             return data
-        print("  cache desatualizado (modelo do score ou resolução mudou): coletando de novo")
+        print("  cache desatualizado (modelo do score, detector ou resolução mudou): coletando de novo")
     cap = open_video(video)
     info = video_info(cap, video)
     pw, ph = processing_size(info.width, info.height, width)
     detector, stab = BallDetector(DetectorParams()), Stabilizer(StabilizerParams())
     scorer = BallScorer.load(scorer_path)
     motion = MotionCue()
-    out = dict(video=video, scorer=scorer_path, scorer_hash=scorer_hash, width=width, fps=info.fps, size=(pw, ph),
+    out = dict(video=video, scorer=scorer_path, scorer_hash=scorer_hash, detector=detector_key,
+               width=width, fps=info.fps, size=(pw, ph),
                orig_width=info.width, frame=[], H=[], cands=[], scores=[])
     for idx, frame in frames(cap, width, 0, info.n_frames):
         H = stab.update(frame).H
