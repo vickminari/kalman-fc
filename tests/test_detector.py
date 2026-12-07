@@ -126,8 +126,8 @@ def test_merge_levels_keeps_roundest_per_object():
     crescent = Candidate(50, 50, 40, 10, 5, 0.50, 0.9, 0.9, 0.0)    # limiar alto: meia bola
     full = Candidate(50, 52, 110, 12, 12, 0.85, 0.9, 0.9, 0.0)      # limiar médio: bola inteira
     other = Candidate(120, 40, 60, 9, 9, 0.70, 0.9, 0.9, 0.0)       # outro objeto
-    kept = merge_levels([crescent, full, other])
-    assert kept == [full, other]
+    kept = merge_levels([(crescent, False), (full, False), (other, False)])
+    assert [c for c, _ in kept] == [full, other]
 
 
 def test_multi_threshold_recovers_shaded_ball():

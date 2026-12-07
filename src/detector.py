@@ -115,6 +115,7 @@ class Detection:
     candidates: list[Candidate]
     masks: dict[str, np.ndarray] = field(default_factory=dict)
     field_top: np.ndarray | None = None  # linha da borda do campo por coluna
+    reserve_candidates: list[Candidate] = field(default_factory=list)
 
     @property
     def best(self) -> Candidate | None:
@@ -199,10 +200,10 @@ class BallDetector:
 
     def _components(self, white: np.ndarray, fmask: np.ndarray, grass: np.ndarray,
                     hsv_cool: np.ndarray, fg: np.ndarray | None, scale: float,
-                    max_area: float) -> tuple[list["Candidate"], np.ndarray]:
+                    max_area: float, primary_area: float) -> tuple[list[tuple["Candidate", bool]], np.ndarray]:
         """Máscara de branco -> candidatas: campo, morfologia, componentes e filtros de forma.
 
-        Devolve as candidatas e a máscara final de candidatas.
+        Devolve [(candidata, é_reserva)] e a máscara final de candidatas.
         """
         p = self.p
         h, w = white.shape[:2]
@@ -218,7 +219,7 @@ class BallDetector:
                                 cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
 
         n, labels, stats, cents = cv2.connectedComponentsWithStats(cand, connectivity=8)
-        out: list[Candidate] = []
+        out: list[tuple[Candidate, bool]] = []
         for i in range(1, n):
             x0, y0, bw, bh, area = stats[i]
             if not (p.area_min * area_scale <= area <= max_area):
@@ -249,15 +250,19 @@ class BallDetector:
             cool = cool_fraction(hsv_cool, cx, cy, np.sqrt(area / np.pi), p.cool_h, p.cool_v_min)
             candidate = Candidate(float(cx), float(cy), float(area), int(bw), int(bh),
                                   min(circ, 1.0), whiteness, ring_grass, cool)
-            out.append(candidate)
+            out.append((candidate, area > primary_area))
         return out, cand
 
     # ------------------------------------------------------------------ detecção
-    def detect(self, frame_bgr: np.ndarray, keep_masks: bool = False) -> Detection:
+    def detect(self, frame_bgr: np.ndarray, keep_masks: bool = False, *,
+               reserve_area_max: float | None = None) -> Detection:
+        """Pode separar componentes grandes sem repetir as máscaras e a segmentação."""
         p = self.p
         h, w = frame_bgr.shape[:2]
         scale = w / p.reference_width
-        max_area = p.area_max * scale * scale
+        area_scale = scale * scale
+        primary_area = p.area_max * area_scale
+        max_area = max(p.area_max, reserve_area_max or p.area_max) * area_scale
 
         hsv = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV)
         grass = self.grass_mask(hsv)
@@ -275,37 +280,39 @@ class BallDetector:
             fg = np.where(fg == 255, 255, 0).astype(np.uint8)  # descarta sombras (127)
 
         levels = p.white_v_offsets or (p.white_v_offset,)
-        pool: list[Candidate] = []
+        pool: list[tuple[Candidate, bool]] = []      # (candidata, é reserva de área grande)
         white = cand = None
         for off in levels:
             w_k = self.white_mask(hsv, grass, off)
             if p.white_grow_delta > 0:
                 w_k = self.grow_white(hsv, grass, w_k, scale)
-            c_k, m_k = self._components(w_k, fmask, grass, hsv_cool, fg, scale, max_area)
+            c_k, m_k = self._components(w_k, fmask, grass, hsv_cool, fg, scale, max_area, primary_area)
             pool += c_k
             if white is None:                        # máscaras guardadas: as do 1º nível
                 white, cand = w_k, m_k
         if len(levels) > 1:
             pool = merge_levels(pool)
+        cands = [c for c, big in pool if not big]
+        reserve = [c for c, big in pool if big]
 
         masks = {}
         if keep_masks:
             masks = {"grass": grass, "field": fmask, "white": white, "candidates": cand}
-        return Detection(pool, masks, top)
+        return Detection(cands, masks, top, reserve)
 
 
-def merge_levels(pool: list["Candidate"]) -> list["Candidate"]:
+def merge_levels(pool: list[tuple["Candidate", bool]]) -> list[tuple["Candidate", bool]]:
     """Junta as candidatas dos vários limiares: no mesmo lugar, fica a mais redonda.
 
     Duas candidatas são o mesmo objeto se o centro de uma cai dentro do raio da outra.
     Ordem de preferência: circularidade (desempate: maior área, a bola mais inteira).
     """
-    order = sorted(pool, key=lambda c: (c.circularity, c.area), reverse=True)
-    kept: list[Candidate] = []
-    for c in order:
+    order = sorted(pool, key=lambda cb: (cb[0].circularity, cb[0].area), reverse=True)
+    kept: list[tuple[Candidate, bool]] = []
+    for c, big in order:
         r = np.sqrt(c.area / np.pi)
-        if all(np.hypot(c.x - k.x, c.y - k.y) > max(r, np.sqrt(k.area / np.pi)) for k in kept):
-            kept.append(c)
+        if all(np.hypot(c.x - k.x, c.y - k.y) > max(r, np.sqrt(k.area / np.pi)) for k, _ in kept):
+            kept.append((c, big))
     return kept
 
 

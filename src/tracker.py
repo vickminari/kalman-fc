@@ -222,9 +222,10 @@ class BallTracker:
 
     # ------------------------------------------------------------------ passo
     def step(self, candidates: np.ndarray, scores: np.ndarray | None = None,
-             Sm: np.ndarray | None = None) -> TrackStep:
+             Sm: np.ndarray | None = None, *, gate_scale: float = 1.0) -> TrackStep:
         """Processa um quadro. `candidates`: (N, 2) posições medidas; `scores`: (N,) opcional,
-        em (0, 1]; `Sm`: Σm deste quadro (se diferente do padrão, ex.: propagado por homografia)."""
+        em (0, 1]; `Sm`: Σm deste quadro (se diferente do padrão, ex.: propagado por homografia).
+        `gate_scale` escala os semieixos de associação preservando a covariância da correção."""
         self.frame += 1
         cands = np.asarray(candidates, float).reshape(-1, 2)
         sc = self._score(scores, len(cands))
@@ -255,6 +256,8 @@ class BallTracker:
         x_pred = x_pred.copy()
         z_pred, S = kf.predicted_measurement(Sm)
         S_gate = self._gate_S(S)
+        if gate_scale != 1.0:
+            S_gate = S_gate * gate_scale**2
         i, d2 = self._associate(cands, sc, z_pred, S_gate)
 
         lost, reason = False, ""
