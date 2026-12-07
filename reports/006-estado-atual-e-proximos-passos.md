@@ -86,6 +86,106 @@ Régua completa, atual (entre parênteses, antes da limpeza):
 
 Comandos: `python -m src.main videos/<v>.MOV --scorer data/models/ball_scorer_<v>.json [--metric]` e depois `python -m experiments.track_diagnostics <tag>`; para varrer parâmetros sem reprocessar o vídeo, `python -m experiments.replay_tracker videos/<v>.MOV [--metric] --sigma-a ... --max-speed ... --max-dark ...`.
 
+## Reprodução no macOS (23/11)
+
+Os dois originais foram identificados e renomeados de acordo com o [report 001](001-videos-e-resolucao.md). O pipeline completo gerou vídeo e diagnóstico nos dois modos e nos dois vídeos, e E1–E3 foram reproduzidos. A suíte passa com OpenCV 5.0 (66 testes), a versão selecionada na `.venv` local. O OpenCV 5.1 deixou uma falha no teste sintético de estabilização e alterou as métricas no vídeo. A tabela local por versão e os tempos de ponta a ponta estão no [report 018](018-reproducao-no-macos.md).
+
+Da leitura do arquivo até a composição do quadro com minimapa na CPU, o P99 ficou entre 16,59 e 17,18 ms nos primeiros 30 s de cada vídeo. O detector atual gerou zero candidatos corretos em 25 quadros anotados acima da borda da grama por mais de 10 px. Nessa amostra, uma prova de conceito por movimento compensado gerou candidato correto em 23 quadros, com muitos candidatos falsos. A avaliação e a extensão proposta estão no [report 019](019-latencia-cpu-e-bola-aerea.md).
+
+A [ablação em F1](020-ablacao-de-deteccao-aerea.md) encontrou uma proposta correta por diferença temporal em 14 dos 15 quadros acima da borda nas metades de teste. A classificação por movimento e histograma descartou todas as propostas corretas desse recorte e piorou a referência de rastreamento. A extensão continua experimental. O próximo teste deve investigar confirmação temporal antes da recuperação ampla da trilha.
+
+A [confirmação temporal](021-confirmacao-temporal-de-bola-aerea.md) gerou 26 medições corretas em 54 marcações densas de dois chutes, contra zero da referência. Com HSV foram 28. A cobertura geral caiu e houve aumento de falsos, sobretudo no lateral. O prior adicional no ranking aéreo não trouxe ganho. A extensão continua experimental e o próximo ponto a avaliar é a condição de ativação.
+
+A [arbitragem de trilhas](022-protecao-da-trilha-original.md) preservou as estimativas originais e recuperou 21 das 28 medições aéreas nos dois trechos densos. Nas metades de teste, o acerto foi de 73,8% no lateral e 70,8% no centro, ante 73,4% e 70,0% da referência. Restou um falso novo com a bola invisível no lateral. A configuração é experimental e precisa de validação em novos lances.
+
+A [retomada pós-chute](024-retomada-do-kalman-apos-chute.md) forma uma sequência provisória com as propostas já aprovadas no score, antes de iniciar um novo Kalman fora da elipse antiga. A variante com três propostas rápidas recuperou medições em três dos quatro chutes indicados no lateral. No quarto, a variante de duas propostas encontrou a bola em tentativa, sem observação seguinte para confirmar.
+
+Na [ablação de borrão](025-borrao-na-retomada-de-chutes.md), o alívio local do score recuperou mais um quadro em 2:09 e a forma alongada permitiu confirmar a retomada em 1:31. Nas seis janelas com marcações densas, as medições corretas passaram de 2 no original para 26 com retomada e 28 com os ajustes locais. Os 428 acertos de estimativa da retomada foram preservados nas marcações regulares de teste.
+
+Os [blobs de movimento como reserva local](026-blobs-locais-apos-a-retomada.md) acrescentaram dez medições corretas nas seis janelas, chegando a 38. Com continuidade e trilha principal protegida, o acerto regular passou de 428 para 430 em 590 marcações visíveis, preservando os acertos anteriores. O HSV e o prior adicional no ranking não acrescentaram ganhos medidos.
+
+A [execução sob demanda da segunda trilha](027-latencia-da-trilha-protegida.md) manteve todas as posições publicadas e os 13 blobs dos dois vídeos, com 54 atualizações secundárias em 7891 quadros. Na CPU, o P99 da leitura à imagem composta ficou em 25,70 ms no lateral e 27,37 ms no centro. A reserva continua experimental à espera de validação em outras gravações.
+
+O [CSV regular do lateral](028-novas-marcacoes-manuais-do-lateral.md) passou de 810 para 1304 quadros rotulados após a nova revisão manual. Os 494 quadros novos estão entre 2 e 619, antes do corte de teste original (2012). As duas versões acertaram a estimativa em 462 dos 477 quadros novos com bola visível. No teste original permanecem 174/237 acertos da referência e 176/237 da versão final.
+
+Em 24/11, o [lateral chegou à anotação completa](028-novas-marcacoes-manuais-do-lateral.md#lateral-completo-2411). Nos 2651 quadros visíveis, o detector com score acertou 1696, o Kalman original 2046 e a versão com retomada e blobs 2075. No trecho de teste original com rótulos agora completos, o acerto de estimativa passou de 842/1285 para 851/1285. As saídas e os modelos usados na avaliação permanecem congelados.
+
+O [diagnóstico denso do detector](029-diagnostico-do-detector-com-rotulos-densos.md) encontrou 860 quadros sem candidata HSV correta, 94 em que o score cortou a candidata correta e um erro de ranking. O piloto de relaxamento do anel perto da borda recuperou candidatas, ao custo de novas propostas acima do limiar com a bola invisível. Falta avaliar uma reserva local com gate e confirmação temporal e revisar à parte os quadros com centro ambíguo.
+
+Após a revisão humana do fim do lateral, o CSV tem 54 quadros ambíguos. A versão final acertou 2077/2595 (80,0%) no vídeo inteiro e 853/1229 (69,4%) no teste congelado. O [piloto de escala](029-diagnostico-do-detector-com-rotulos-densos.md#revisão-2411--rótulos-revisados-e-bola-perto-da-câmera) recuperou candidatas em 19 quadros errados pela estimativa final ao aumentar só a área máxima. Falta confirmar o ganho após associação e medir em outro vídeo.
+
+A [reserva de área maior](030-reserva-da-bola-grande.md) recuperou um quadro depois da associação, elevando o teste lateral de 853/1229 para 854/1229 e preservando os acertos anteriores. Em 17 dos 19 quadros do piloto nenhuma proposta grande entrou na elipse da trilha ativa. A confirmação em dois quadros reduziu medições erradas frente à variante imediata. O centro ficou igual. A configuração continua experimental.
+
+No [recorte de bola lenta no gramado](031-falhas-com-bola-lenta-no-gramado.md), a referência final acertou 698/787. Em 73 dos 89 erros faltou uma candidata correta. Relaxar apenas a exigência de contraste em brilho elevou o acerto do detector isolado de 1699 para 1810 nos 2595 quadros visíveis do lateral, com seis saídas adicionais entre os invisíveis. Falta medir o efeito no rastreador.
+
+Na [ablação da janela](032-janela-de-busca-no-fim-do-lateral.md), elevar o teto do semieixo da elipse de 60 para 120 px deu 10 acertos líquidos após 2:00 e quatro no lateral inteiro. Alargar a covariância deu até 13 acertos no trecho, com perda líquida no vídeo inteiro. Mantivemos o teto padrão do pipeline.
+
+A [recuperação hierárquica](033-recuperacao-hierarquica-por-aparencia-e-elipse.md) usa a elipse maior apenas quando falta medição preferencial e confirma duas propostas em uma trilha auxiliar. Com componentes grandes da mesma segmentação, passou de 208/490 para 233/490 após 2:00, sem perda de acertos anteriores nas marcações dos dois vídeos e com seis medições erradas adicionais com bola visível no lateral. O histograma extra e a via de candidata abaixo do score tiveram ganho menor. A configuração segue experimental.
+
+Na medição pareada do [033](033-recuperacao-hierarquica-por-aparencia-e-elipse.md), a inclusão dos componentes grandes acrescentou mediana de 0,006 ms no lateral e 0,014 ms no centro sobre a elipse sozinha. Com vídeo e minimapa compostos em CPU, o P95 da combinação foi de 14,72 ms no lateral e 16,94 ms no centro.
+
+A [variante com correção após confirmação](033-recuperacao-hierarquica-por-aparencia-e-elipse.md#revisão-2411--confirmação-seguida-de-correção-pelo-kalman) usa a segunda observação como medição no Kalman auxiliar, preservando o estado previsto. Passou de 208/490 para 222/490 depois de 2:00 e de 853/1229 para 871/1229 no teste lateral, sem perder acertos da referência. É a variante experimental preferida para demonstrar a correção na retomada.
+
+A variante escolhida para avaliar apenas a [elipse sob demanda](034-elipse-sob-demanda-no-quadro-atual.md) eleva o teto quando a covariância e a candidata atual justificam. Corrige a trilha existente no próprio quadro. A referência passa de 208/490 para 218/490 depois de 2:00, de 2077/2595 para 2076/2595 no lateral inteiro e de 454/599 para 463/599 nas marcações do centro. O pipeline padrão continua na referência.
+
+A dupla optou por manter a referência. O [piloto de estampa na faixa da parede](035-estampas-na-faixa-da-parede.md) recuperou 80 acertos do fim do lateral preservando as saídas da referência, mas acrescentou 357 saídas com a bola invisível no lateral inteiro. Uma regra de estabilidade reduziu as saídas extras invisíveis para cinco no lateral e 13 no centro. Com ela, o acerto após 2:00 foi de 208/490 para 262/490 e o acerto total do lateral foi de 2077/2595 para 2131/2595. A reserva continua experimental.
+
+A [máscara complementar com branco no disco](036-mascara-complementar-com-branco-local.md) acrescentou 34 acertos após 2:00 no lateral e cinco nas marcações do centro, com zero saída errada adicional nos quadros rotulados. A configuração segue experimental e preserva a referência.
+
+Com a [máscara complementar e o minimapa](036-mascara-complementar-com-branco-local.md#revisão-2411--tempo-do-pipeline-completo), a latência média em CPU foi de 13,13 ms no lateral e 13,21 ms no centro. O P99 ficou em 25,67 ms e 28,55 ms nos vídeos inteiros. Houve 23 de 7891 quadros acima de 33,33 ms, dos quais 18 com a reserva ativa.
+
+A configuração estável escolhida é a [referência F1 com retomada e blobs sob demanda](027-latencia-da-trilha-protegida.md#revisão-2411--configuração-estável-escolhida), usada nos vídeos completos já exportados. As variações de abertura da elipse e as máscaras adicionais permanecem como resultados de investigação.
+
+## Mudança de base (06/12)
+
+O `campo_centro` sai da análise. Entram dois vídeos novos da lateral: `lateral_b` (4K, 60 fps, 7976 quadros) e `lateral_c` (1080p, 30 fps, 3715 quadros). Os dois serão marcados em todos os quadros, na taxa original. A configuração estável roda neles sem reajuste. O `lateral_b` será analisado a 60 fps e subamostrado para 30 fps (quadros pares). Mesma bola e mesma posição de câmera do `campo_lateral`. Pendências: marcar os dois vídeos, implementar a leitura com passo de quadros e conferir se a calibração do lateral serve. Detalhes (incluindo `max_dark` em quadros a 60 fps) no [report 037](037-novos-videos-da-lateral.md).
+
+**Validação no `lateral_c` (06/12, [038](038-validacao-no-lateral-c.md)).** Marcado nos 3715 quadros (3204 com a bola visível). Rodado sem ajuste nenhum (score do `campo_lateral`). A referência F1 e a configuração estável dão os mesmos **2067/3204 (64,5%)**, contra 77–80% no `campo_lateral`, com 19 aceitas com a bola invisível. A perda vem do score: ele corta a bola em 12,5% dos quadros visíveis (2,8% no teste do `campo_lateral`), porque o `cool` da bola caiu de 0,43 para 0,15. O `lateral_b` (4K/60) não foi marcado: são 7976 quadros.
+
+**Diagnóstico `lateral_c` × `campo_lateral` (06/12, [039](039-por-que-o-lateral-c-e-pior.md)).** O `lateral_b` fica de fora por enquanto. Com a mesma referência: 79,0% × 64,5% na bola. Não é limiar: com os mesmos falsos por quadro, a bola passa no score em 66,8% × 54,2% dos quadros, e nem retreinar o score no `lateral_c` muda isso. Causas: o `cool` mede o tom do branco da bola, que saiu azulado num vídeo (matiz 119) e amarelado no outro (38); e a cena tem tênis brancos e a base da rede como falsos parecidos com a bola.
+
+**`cool` com balanço de branco (06/12, [040](040-cool-com-balanco-de-branco.md)) — referência atual.** O detector mede o `cool` depois de neutralizar os brancos da cena. O score do `campo_lateral` foi retreinado com as marcações completas. Referência F1 (`src.main`, sem campo): `campo_lateral` **79,4%** na bola, com 33 aceitas com a bola invisível; `lateral_c` **64,5%**, com **9** aceitas com a bola invisível (antes, 19). A cobertura não mudou; a diferença entre os vídeos continua. O modelo do centro ficou defasado. Os números de E1–E3 e de 016–038 são anteriores a essa mudança.
+
+**Onde a trilha perde a bola e segmentação (06/12, [041](041-onde-a-trilha-perde-a-bola.md), [042](042-segmentacao-do-branco-nos-dois-videos.md)).** Testes com as marcações como oráculo: tirar todos os falsos rende +0,9 ponto no `lateral_c`; impedir que o score corte a bola rende +11,7. O corte vem da bola segmentada em pedaços (metade na sombra). Baixar o limiar de branco ou crescer a máscara por histerese gera mais a bola, mas a funde com os pés. Com a mesma limpeza, nenhuma variante melhora. O padrão não mudou.
+
+**Detecção guiada e classificadores da disciplina (06/12, [043](043-deteccao-guiada-pelo-kalman.md), [044](044-eigenbolas-pca-e-svm.md)).** A busca local por NCC na elipse do Kalman acerta a bola em 93–96% das medições locais, mas a estimativa sobe menos de 1 ponto: as perdas estão na retomada, com a trilha morta. Eigenbolas (PCA/DFFS) e SVM linear não separam a bola dos falsos melhor que o score atual. O teto, nos dois vídeos, é a geração de candidatas do detector HSV (64–70%). Padrão inalterado: `campo_lateral` 79,4%, `lateral_c` 64,5%.
+
+**Vários limiares de branco (06/12, [045](045-varios-limiares-de-branco.md)).** Primeira mudança de geração que melhora os dois vídeos. Com offsets de V (40, 30, 20, 10) e a mancha mais redonda em cada lugar, o HSV gera a bola em 80,7% (CL) e 77,5% (LC) dos quadros visíveis, contra 69,1 e 66,8%. Com o score atual, a trilha vai a 81,7% (CL) e 70,6% (LC); as aceitas com a bola invisível sobem de 33 para 53 e de 9 para 16. Implementado com `DetectorParams.white_v_offsets`, ainda desligado: falta a dupla escolher entre a configuração (A) e a (B) do 045.
+
+### Referência atual (06/12, depois do [045](045-varios-limiares-de-branco.md))
+
+Padrão: detector com vários limiares de branco (offsets 40, 30, 20, 10), `cool` com balanço de branco, score `ball_scorer_campo_lateral.json` de 06/12, F1 σa = 2000 com manobra. Vídeos: `campo_lateral` e `lateral_c` (marcação completa); o `campo_centro` saiu.
+
+| | `campo_lateral` | `lateral_c` |
+|---|---:|---:|
+| Estimativa na bola (todo / teste) | **81,7 / 73,1%** | **70,6 / 74,1%** |
+| Medição na bola (todo) | 73,0% | 56,1% |
+| Cobertura da estimativa | 91,3% | 88,2% |
+| Aceitas com a bola invisível | 53 / 1520 | 16 / 511 |
+| Tremor medição → estimativa | 0,88 → 0,70 px | 1,01 → 0,78 px |
+| E3, N = 10 / 20 / 30, recuperados ≤ 10 px (`max_dark` 20) | 74 / 53 / 34% | 68 / 41 / 33% |
+| F2 (CL): estimativa na bola (todo) | 80,3% | — (sem calibração) |
+| Pipeline com vídeo | ~65 fps | ~66 fps |
+
+Comandos: `python -m src.main videos/<v>.MOV --scorer data/models/ball_scorer_campo_lateral.json --no-field --save-video`; E1–E3 nas revisões de 06/12 do [016](016-e1-trajetoria-crua-x-filtrada.md), [014](014-e2-sigma-a-e-ruido-de-processo-adaptativo.md) e [017](017-e3-oclusao.md). 118 testes. Em 07/12, o SVM linear no lugar da logística foi testado e descartado ([046](046-svm-linear-no-score-combinado.md)); a referência não muda.
+
+### Referência atual (07/12, score por SVM, [046](046-svm-linear-no-score-combinado.md))
+
+A dupla adotou o SVM linear no lugar da logística no score (técnica da disciplina). `data/models/ball_scorer_campo_lateral.json` é o SVM; a logística fica em `..._logistica.json`. A tabela de 06/12 acima é a da logística.
+
+| | `campo_lateral` | `lateral_c` |
+|---|---:|---:|
+| Estimativa na bola (todo / teste) | **81,2 / 74,7%** | **71,2 / 67,2%** |
+| Medição na bola (todo) | 73,9% | 58,1% |
+| Cobertura da estimativa | 94,1% | 94,7% |
+| Aceitas com a bola invisível | 114 / 1520 | 67 / 511 |
+| Tremor medição → estimativa | 0,97 → 0,77 px | 1,04 → 0,83 px |
+| E3, N = 10 / 20 / 30, recuperados ≤ 10 px (`max_dark` 20) | 64 / 46 / 37% | 63 / 41 / 24% |
+| F2 (CL): estimativa na bola (todo) | 81,0% | — |
+| Pipeline (processamento) | ~78 fps | ~80 fps |
+
+Custo conhecido: o dobro (CL) a 4× (LC) de medições aceitas com a bola invisível, e o E3 5–10 pontos pior. O Kalman não recusa esses falsos porque estão dentro da porta (046). 118 testes.
+
 ## Próximos passos: obrigatórios × opcionais (23/11)
 
 Comparação do enunciado (`2026.02-Trab.Final.pdf`) com o que existe. Pesos da nota: filtro 30%, integração e falhas de detecção 20%, **experimentos e análise quantitativa 30%**, clareza do relatório, do vídeo e do código 20%. Cronograma: resultados fechados em 27/11, code freeze em 30/11, entrega em 01/12.
@@ -96,10 +196,10 @@ Comparação do enunciado (`2026.02-Trab.Final.pdf`) com o que existe. Pesos da 
 |---|---|
 | E1: trajetória crua × filtrada | **Pronto** ([016](016-e1-trajetoria-crua-x-filtrada.md)): cobertura 68 → 91% e na bola 66 → 78% (lateral F1, vídeo todo); tremor −25%; erro contra a marcação igual (~2,4 px, é a precisão da marcação); atraso ~0,1–0,2 quadro |
 | E2: três Σd, com a discussão elefante × peixinho-dourado | Pronto ([014](014-e2-sigma-a-e-ruido-de-processo-adaptativo.md)); a discussão vai no relatório |
-| E3: oclusão de 10–30 quadros (quadros recuperados, erro na oclusão, reaceitação) | **Pronto** ([017](017-e3-oclusao.md)): oclusão simulada de 10/20/30 quadros (20–28 por vídeo) + oclusões naturais. N = 10: 66–79% dos quadros a ≤ 10 px, mesma trilha retoma em 85–100%; N = 30: trilha perdida no 21º quadro (`max_dark`) e bola reaceita no 1º quadro. Risco que continua: o enunciado diz "proposital"; o mais seguro é um clipe curto gravado com a bola tapada de propósito |
-| E9: FPS ≥ 15 a 640 px | Medido (69–76 fps). Processamos a 640×360 (vídeo 16:9), não a 640×480: avisar no relatório |
+| E3: oclusão de 10–30 quadros (quadros recuperados, erro na oclusão, reaceitação) | **Pronto** ([017](017-e3-oclusao.md)). Oclusão simulada de 10/20/30 quadros, com 20–28 repetições por duração e vídeo. A oclusão proposital já gravada no lateral, em torno de 1:52,6, dura cerca de 25 quadros. É um recorte para o vídeo de entrega. |
+| E9: FPS ≥ 15 a 640 px | Medido (69–76 fps). Processamos a 640×360 (vídeo 16:9); em 853×480 (mais pixels que 640×480): 41–43 fps de ponta a ponta (revisão de 06/12 do [001](001-videos-e-resolucao.md)) |
 | Relatório em PDF (4–6 páginas) | A fazer: introdução, fundamentação (x, D, M, Σd, Σm justificados), fluxograma, imagens dos passos intermediários, tabelas, limitações, conclusão, divisão de tarefas, justificativa do teto de 60 px na região de busca |
-| Vídeo de 1–3 min com trecho de oclusão | A fazer (os `tracked.mp4` existem; falta editar e legendar) |
+| Vídeo de 1–3 min com trecho de oclusão | A fazer. Recortar a oclusão do lateral em torno de 1:52,6, editar e legendar. |
 | README final | A fazer: como reproduzir cada experimento; conferir se o link do Drive abre sem conta (o repositório já é público) |
 | Revisão cruzada do código | Em andamento pela dupla (fora do escopo das sessões de código) |
 | Documento de uso de IA | Tratado pela dupla |
@@ -142,4 +242,3 @@ Comparação do enunciado (`2026.02-Trab.Final.pdf`) com o que existe. Pesos da 
 - Nenhuma obrigatória.
 - **Opcionais:**
   - distância da linha do gol ao muro do fundo e altura do travessão, para firmar a calibração do centro;
-  - clipe curto com oclusão proposital, caso o professor exija.

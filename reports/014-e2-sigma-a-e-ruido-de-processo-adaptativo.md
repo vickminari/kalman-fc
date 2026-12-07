@@ -140,3 +140,38 @@ F2: σa = 75 fixo deu 65,8 / 67,1% e muito mais saltos (201 / 183); o adaptativo
   - a resposta ao chute sintético;
   - a discussão "cada σa define o maior chute seguido".
 - **Limitação:** o maior chute seguido pelo padrão novo é menor que o do antigo (salto de 300–500 px/s contra ≥ 500 px/s). Nos vídeos de teste isso não custou acerto, mas um vídeo com chutes mais fortes perto da câmera pode pedir σa maior.
+
+## Revisão (06/12) — E2 com o detector atual (vários limiares) e o `lateral_c`
+
+Mesmo detector e score da revisão de 06/12 do [016](016-e1-trajetoria-crua-x-filtrada.md). Comando: `python -m experiments.e2_sigma_a videos/<v>.MOV --scorer data/models/ball_scorer_campo_lateral.json --sigma-a 300 1000 4000 --adaptive 2000:3:8` (e `--metric --sigma-a 10 40 150 --adaptive 40:3:16` no CL).
+
+| F1 | Teimoso (300) | Intermediário (1000) | Nervoso (4000) | Adaptativo (2000, padrão) |
+|---|---:|---:|---:|---:|
+| K da posição | 0,48 | 0,70 | 0,90 | 0,81 |
+| CL: na bola, teste / todo | 61,2 / 70,4 | 72,7 / 81,1 | 73,3 / 81,2 | 73,1 / **81,7** |
+| CL: tremor da estimativa | 0,35 | 0,57 | 0,80 | 0,70 |
+| CL: erro no escuro (teste) | 35,3 px | 17,0 | 15,8 | 16,1 |
+| LC: na bola, teste / todo | 56,3 / 58,1 | 67,9 / 66,5 | **76,8 / 72,2** | 74,1 / 70,6 |
+| LC: tremor da estimativa | 0,40 | 0,63 | 0,90 | 0,78 |
+| LC: erro no escuro (teste) | 42,2 px | 31,1 | 14,3 | 17,3 |
+| LC: saltos > 20 px | 64 | 70 | 77 | 53 |
+
+| F2 (CL) | Teimoso (10) | Intermediário (40) | Nervoso (150) | Adaptativo (40) |
+|---|---:|---:|---:|---:|
+| Na bola, teste / todo | 63,5 / 74,2 | 73,2 / 81,1 | 71,3 / 80,9 | 71,5 / 80,3 |
+
+O compromisso elefante × peixinho-dourado se repete nos dois vídeos: o teimoso suaviza mais e perde a bola nas mudanças de direção. No `lateral_c`, o **nervoso (σa = 4000) supera o adaptativo** (72,2 × 70,6% no vídeo todo), à custa de mais tremor (0,90 × 0,78 px) e mais saltos (77 × 53). A bola do `lateral_c` muda de direção com mais frequência (mais toques curtos), e o adaptativo, ajustado no `campo_lateral`, reage menos. O padrão fica o adaptativo: é o melhor no CL e o mais equilibrado entre acerto, tremor e saltos nos dois vídeos. Essa diferença entre vídeos entra na discussão do E2 no relatório.
+
+## Revisão (07/12) — E2 com o score por SVM ([046](046-svm-linear-no-score-combinado.md))
+
+Mesmo comando da revisão de 06/12. Na bola, vídeo todo (teste):
+
+| | teimoso (300) | intermediário (1000) | nervoso (4000) | adaptativo (2000, manobra) |
+|---|---:|---:|---:|---:|
+| `campo_lateral` | 67,7 (62,1) | 80,5 (74,5) | 78,4 (72,2) | **81,2 (74,7)** |
+| `lateral_c` | 54,7 (46,1) | 60,8 (52,5) | 70,2 (69,0) | **71,2 (67,2)** |
+| K de posição | 0,48 | 0,70 | 0,90 | 0,81 |
+| Tremor da estimativa (CL / LC) | 0,38 / 0,42 | 0,62 / 0,67 | 0,87 / 0,94 | 0,77 / 0,83 |
+| Erro no escuro, teste (CL / LC) | 38 / 81 px | 19 / 79 | 43 / 37 | 19 / 53 |
+
+Com o SVM, o adaptativo passa a ser o melhor nos dois vídeos no vídeo todo (no `lateral_c`, 71,2 × 70,2 do nervoso; com a logística o nervoso ganhava). O compromisso elefante × peixinho-dourado é o mesmo: o teimoso suaviza mais (tremor 0,38 px) e perde a bola; o nervoso segue a bola e treme.

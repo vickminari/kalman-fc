@@ -170,3 +170,51 @@ No centro, a bola invisível e reaceita aparece em 1:40,5 (12 quadros).
 - **A posição da bola dentro do buraco é interpolada entre marcações a cada 5 quadros.** Num chute ou quique, a interpolação linear erra alguns px, e isso entra no "erro da predição".
 - **Apagar os candidatos a ≤ 20 px da bola simula a bola escondida, mas não o jogador que a esconde.** Como o score já tira quase todos os falsos, os modos `bola` e `tudo` dão quase o mesmo, e o teste de "o gating evita o falso perto da bola" é fraco. O E7 (gating ligado × desligado, opcional) mediria isso melhor.
 - **Os trechos escolhidos são aqueles em que a bola estava sendo bem detectada.** É a situação da oclusão proposital, mas não mede o que acontece quando a oclusão começa com a trilha já fraca.
+
+## Revisão (23/11) — oclusão proposital no original lateral
+
+Gabriel confirmou que passou à frente da bola de propósito em momentos da gravação. A revisão quadro a quadro de `videos/campo_lateral.MOV` encontrou um trecho em torno de **1:52,6** em que um jogador cruza em primeiro plano e encobre completamente a bola. A bola ainda está parcialmente visível no quadro 3376, fica encoberta nos quadros 3377–3401 e reaparece no 3402. São cerca de **25 quadros** de oclusão física, dentro do intervalo de 10–30 quadros do enunciado.
+
+No replay local com OpenCV 5.0 e `max_dark=20`, F1 e F2 apresentam a mesma sequência. A última medição antes do escuro é no quadro 3372. O filtro prediz de 3373 a 3392, perde a trilha no quadro 3393, inicia outra na bola em 3404 e confirma em 3406. Entre os quadros de oclusão completa, 16 têm predição da trilha original. A bola reaparece dois quadros antes da primeira nova medição. O comando abaixo gera o log com os estados e as medições.
+
+```bash
+.venv/bin/python -m experiments.replay_tracker videos/campo_lateral.MOV --save-logs --tag lateral_oclusao_real
+```
+
+O trecho real já gravado serve para a demonstração do E3 e permite medir a duração da oclusão e a retomada. O erro da predição enquanto a bola está encoberta é medido nas simulações, onde a posição de referência está disponível.
+
+## Revisão (06/12) — E3 com o detector atual (vários limiares) e o `lateral_c`
+
+Mesmo detector e score da revisão de 06/12 do [016](016-e1-trajetoria-crua-x-filtrada.md). Comando: `python -m experiments.e3_occlusion videos/<v>.MOV --scorer data/models/ball_scorer_campo_lateral.json --max-dark 20 30`. O `lateral_c` tem só F1.
+
+Oclusão simulada, apagando só a bola (modo "bola"), F1:
+
+| | CL, `max_dark` 20 | CL, `max_dark` 30 | LC, `max_dark` 20 | LC, `max_dark` 30 |
+|---|---:|---:|---:|---:|
+| **N = 10:** oclusões | 27 | 27 | 30 | 30 |
+| Trilha mantida | 100% | 100% | 100% | 100% |
+| Recuperados ≤ 10 / ≤ 20 px | 74 / 89% | 74 / 89% | 68 / 82% | 68 / 83% |
+| **N = 20:** oclusões | 22 | 22 | 26 | 26 |
+| Trilha mantida | 100% | 100% | 100% | 100% |
+| Recuperados ≤ 10 / ≤ 20 px | 53 / 73% | 53 / 73% | 41 / 61% | 41 / 61% |
+| **N = 30:** oclusões | 22 | 22 | 20 | 20 |
+| Trilha mantida | 5% | 100% | 5% | 100% |
+| Recuperados ≤ 10 / ≤ 20 px | 34 / 53% | 40 / 64% | 33 / 44% | 33 / 51% |
+| Medições erradas aceitas na oclusão (N = 30) | 5 | 3 | 12 | 4 |
+| Erro da predição em k = 5 / 10 / 20 quadros | 5,2 / 10,9 / 19,2 px | | 4,5 / 11,2 / 30,6 px | |
+
+Os números do CL ficam próximos aos de 23/11 (N = 10: 78/93% antes; N = 20: 49/72%; N = 30: 37/52%). O `lateral_c` recupera menos (N = 20: 41 × 53% a ≤ 10 px), e o erro da predição em 20 quadros é maior (30,6 × 19,2 px). É a mesma bola com mais mudanças de direção (ver a revisão de 06/12 do [014](014-e2-sigma-a-e-ruido-de-processo-adaptativo.md)). Com `max_dark` 20, a oclusão de 30 quadros continua perdendo a trilha, como previsto. Com 30, ela se mantém e o LC aceita menos medições erradas (4 × 12). Oclusões naturais: no `lateral_c`, 23 episódios com a trilha na bola e a bola visível (falha do detector), dos quais 11 foram recuperados e 10 reaceitos na bola. Saídas em `outputs/experiments/<vídeo>/e3_*`.
+
+## Revisão (07/12) — E3 com o score por SVM ([046](046-svm-linear-no-score-combinado.md))
+
+Mesmo comando da revisão de 06/12. Oclusão simulada (modo "bola"), F1, recuperados ≤ 10 / ≤ 20 px, com a logística de 06/12 entre parênteses:
+
+| | CL, `max_dark` 20 | CL, `max_dark` 30 | LC, `max_dark` 20 | LC, `max_dark` 30 |
+|---|---:|---:|---:|---:|
+| N = 10 | 64 / 79% (74 / 89) | 64 / 79% (74 / 89) | 63 / 74% (68 / 82) | 63 / 74% (68 / 83) |
+| N = 20 | 46 / 64% (53 / 73) | 46 / 64% (53 / 73) | 41 / 57% (41 / 61) | 40 / 55% (41 / 61) |
+| N = 30 | 37 / 50% (34 / 53) | 40 / 61% (40 / 64) | 24 / 36% (33 / 44) | 24 / 40% (33 / 51) |
+| Medições erradas aceitas na oclusão, N = 30 | 23 (5) | 13 (3) | 30 (12) | 16 (4) |
+| Trilha mantida, N = 30 | 5% | 100% | 9% | 100% |
+
+**O SVM piora o E3** em 5–10 pontos na maioria das células. A causa é a mesma do [046](046-svm-linear-no-score-combinado.md): com a bola apagada, mais candidatas falsas perto da predição (pés) passam no limiar e são aceitas durante a oclusão (2× a 4× mais). No modo "tudo" (todas as candidatas apagadas), sem falsos para aceitar, CL N = 10 recupera 70 / 86%. O erro da predição pura em k quadros não depende do score (CL k = 5 / 10 / 20: 5,7 / 9,2 / 26 px no modo "tudo").

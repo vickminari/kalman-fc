@@ -77,3 +77,33 @@ Em 06/12 o Gabriel gravou dois vídeos novos da lateral, com o gol à esquerda. 
 | `IMG_1672.MOV` | `lateral_c.MOV` | 1920×1080 (HEVC) | 29,994 | 3715 | 123,9 s |
 
 O `lateral_b` também é processado a 640×360. A conversão das marcações continua sendo `pw / largura_original`, que agora vale 640 / 3840. A decodificação sequencial em CPU ficou em ~108 quadros/s no 4K e ~456 quadros/s no 1080p. Decisão de uso dos vídeos no [report 037](037-novos-videos-da-lateral.md).
+
+## Revisão (06/12) — desempenho em 853×480 (requisito de 640×480)
+
+**Contexto.** O enunciado pede ≥ 15 fps com vídeo 640×480. Os vídeos são 16:9, e o pipeline processa a 640×360 (230 mil pixels por quadro, contra 307 mil do 640×480).
+
+**Decisão.** O pipeline continua em 640×360: todos os números de referência e os parâmetros em px estão nessa escala. Para cumprir o requisito sem deformar a imagem, o desempenho é medido também a **853×480**. Essa resolução mantém o 16:9, tem 410 mil pixels por quadro (33% a mais que 640×480) e é, portanto, uma carga maior que a do enunciado.
+
+**Alternativas descartadas.**
+- **Redimensionar 16:9 para 4:3:** achata a bola, e a circularidade é filtro do detector e atributo do score. Mudaria o que está sendo medido.
+- **Recortar o centro em 4:3** (1440×1080 → 640×480): não deforma, mas corta as laterais do campo, onde a bola passa.
+
+**Evidência.** Os dois vídeos inteiros, em F1, com score e sem campo, num Apple M6 (CPU, 12 núcleos). `pipeline_fps` é o `track.json` (estabilização, detector, score e Kalman, sem leitura nem desenho). "Ponta a ponta" inclui a decodificação HEVC do original e o redimensionamento, sem gravar vídeo.
+
+```bash
+python -m src.main videos/<v>.MOV --scorer data/models/ball_scorer_campo_lateral.json --no-field --width <640|853> --tag fps_<v>_<w>
+```
+
+| Vídeo | Largura | Processamento | Ponta a ponta | Estimativa na bola |
+|---|---:|---:|---:|---:|
+| `campo_lateral` | 640 | 75,9 fps | 67,2 fps | 81,7% |
+| `campo_lateral` | 853 | 52,8 fps | 43,4 fps | 76,0% |
+| `lateral_c` | 640 | 71,1 fps | 61,9 fps | 70,6% |
+| `lateral_c` | 853 | 50,2 fps | 41,3 fps | 63,6% |
+
+**Consequências.**
+- Mesmo com mais pixels que 640×480, o pipeline roda a **41–43 fps de ponta a ponta**, perto de 3× o mínimo de 15 fps.
+- A taxa de acerto cai a 853 (81,7 → 76,0% e 70,6 → 63,6%). O detector, o score e a estabilização se ajustam à largura (`scale = w / 640`, e a estabilização trabalha internamente a 640). O que não se ajusta:
+  - **a régua:** o raio de acerto de 10 px a 853 equivale a 7,5 px a 640. Com o raio proporcional (13,3 px), o acerto vai a 78,0% (CL) e 66,9% (LC). A régua explica cerca de 2–3 pontos;
+  - **a trilha:** os parâmetros do `TrackerParams` são fixos em px (σa = 2000 px/s², σm = 1,5 px, σv0, teto da porta de 60 px, célula de desordem, raio de bola parada). A 853 eles valem 1,33× menos em escala de imagem: o filtro fica mais teimoso e a porta mais estreita. É o provável resto da queda (cerca de 4 pontos), não verificado separadamente. A medida a 853 serve **só para o desempenho**; os resultados de acerto do relatório continuam a 640×360.
+- No relatório, dizer: "os vídeos são 16:9; processamos a 640×360 e medimos também a 853×480, com mais pixels que 640×480".

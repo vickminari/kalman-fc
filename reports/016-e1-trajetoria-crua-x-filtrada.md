@@ -109,3 +109,96 @@ Os números da estimativa batem com a referência do [006](006-estado-atual-e-pr
 
 - **A marcação é a cada 5 quadros.** Erro, "na bola" e atraso só usam os quadros marcados. A posição interpolada entre marcações só serve para escolher o trecho do gráfico e para o E3 ([017](017-e3-oclusao.md)).
 - **O detector bruto já é bom** porque inclui o score treinado nas marcações da 1ª metade de cada vídeo. A metade de teste (entre parênteses) é a comparação justa.
+
+## Revisão (23/11) — F1 com retomada e blobs sob demanda
+
+Comparamos o detector com score, as medições aceitas e as estimativas do original da [ablação de borrão](025-borrao-na-retomada-de-chutes.md) e da [versão sob demanda](027-latencia-da-trilha-protegida.md). Mantivemos as saídas congeladas e o corte de teste definido pelo CSV original de cada vídeo. No lateral, as [marcações novas](028-novas-marcacoes-manuais-do-lateral.md) ficaram antes desse corte e foram avaliadas à parte.
+
+| Amostra | Visíveis | Detector com score | Medição original | Estimativa original | Medição final | Estimativa final |
+|---|---:|---:|---:|---:|---:|---:|
+| Teste lateral | 237 | 154 | 150 | 174 | 152 | 176 |
+| Teste centro | 353 | 206 | 193 | 247 | 200 | 254 |
+| Teste dos dois vídeos | 590 | 360 | 343 | 421 | 352 | 430 |
+| Lateral, todas as marcações atuais | 986 | 742 | 733 | 875 | 738 | 881 |
+| Lateral, só os quadros novos | 477 | 393 | 393 | 462 | 393 | 462 |
+
+Na versão final, a estimativa acrescentou 78 acertos líquidos sobre a medição nos dois testes. Em 77, o filtro acertou a posição sem medição aceita. Em um, a medição estava a mais de 10 px e a estimativa ficou dentro desse raio. Nenhuma medição correta virou estimativa errada nesses testes. No lateral, o tremor mediano em trechos com medição passou de 0,83 px para 0,71 px. Nos 152 quadros de medição correta, a distância mediana à marcação passou de 2,54 para 2,53 px.
+
+Quando a bola estava invisível, o detector publicou três pontos no teste lateral, a versão final aceitou uma medição e a estimativa existiu em 35 dos 168 quadros. A contagem de estimativas inclui saídas de predição sem verdade de campo de posição nesses quadros.
+
+O comando abaixo usa o cache do detector e os CSVs da execução. O detector isolado escolhe a candidata de maior score entre as que passam no limiar, sem Kalman. Os limiares e os modelos foram mantidos.
+
+```bash
+.venv/bin/python - <<'PY'
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from experiments.e1_raw_vs_filtered import top_candidate
+from experiments.replay_tracker import collect
+from src.evaluation import load_annotations
+
+base = Path("outputs/experiments")
+for video in ("campo_lateral", "campo_centro"):
+    scorer = Path(f"data/models/ball_scorer_{video}.json")
+    data = collect(f"videos/{video}.MOV", str(scorer), cache=base / video / "replay_cache.pkl")
+    ann = load_annotations(Path(f"data/annotations/{video}.csv"), data["size"][0] / data["orig_width"])
+    split = int(pd.read_json(scorer, typ="series")["trained_on"].split()[-1])
+    test = ann[(ann.frame >= split) & ann.visible.eq(1)]
+    original = pd.read_csv(base / f"kick_blur/{video}_original.csv")
+    final = pd.read_csv(base / f"kick_motion_latency/{video}_sob_demanda.csv")
+    for name, log, prefix in [
+        ("detector", top_candidate(data), "raw"),
+        ("medição original", original, "z"),
+        ("estimativa original", original, "est"),
+        ("medição final", final, "z"),
+        ("estimativa final", final, "est"),
+    ]:
+        merged = test.merge(log, on="frame", validate="one_to_one")
+        error = np.hypot(merged[f"{prefix}_x"] - merged.gx, merged[f"{prefix}_y"] - merged.gy)
+        print(video, name, int(error.le(10).sum()), "/", len(test))
+PY
+```
+
+## Revisão (06/12) — E1 com o detector atual (vários limiares) e o `lateral_c`
+
+Detector com vários limiares ([045](045-varios-limiares-de-branco.md)), `cool` com balanço de branco e o score de 06/12 ([040](040-cool-com-balanco-de-branco.md)). O `campo_centro` saiu da análise ([037](037-novos-videos-da-lateral.md)) e entrou o `lateral_c`, que só tem F1, porque falta a calibração do campo. Marcações completas nos dois vídeos, por isso "bola invisível" agora conta 1520 e 511 quadros, contra 300 antes. Os números não são diretamente comparáveis com a tabela acima.
+
+```bash
+.venv/bin/python -m experiments.e1_raw_vs_filtered videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json [--metric]
+.venv/bin/python -m experiments.e1_raw_vs_filtered videos/lateral_c.MOV --scorer data/models/ball_scorer_campo_lateral.json
+```
+
+F1, vídeo todo (entre parênteses, "na bola" na metade de teste):
+
+| | `campo_lateral`: detector | `campo_lateral`: medição | `campo_lateral`: **estimativa** | `lateral_c`: detector | `lateral_c`: medição | `lateral_c`: **estimativa** |
+|---|---:|---:|---:|---:|---:|---:|
+| Cobertura | 75,9% | 73,9% | **91,3%** | 61,5% | 57,1% | **88,2%** |
+| Na bola | 74,5% (67,3) | 73,0% (66,1) | **81,7% (73,1)** | 59,4% (65,5) | 56,1% (61,6) | **70,6% (74,1)** |
+| Erro na bola, média / mediana | 2,59 / 2,20 px | 2,56 / 2,18 | 2,78 / 2,29 | 2,81 / 2,53 | 2,78 / 2,52 | 3,05 / 2,66 |
+| Saídas com a bola invisível | 64 / 1520 | 53 / 1520 | — | 27 / 511 | 16 / 511 | — |
+| Saltos > 20 px | 41 | 2 | 48 | 34 | 2 | 53 |
+| Tremor, mediana / p90 | 0,91 / 3,15 px | 0,88 / 2,90 | **0,70 / 2,15** | 1,05 / 3,13 | 1,01 / 2,82 | **0,78 / 2,21** |
+| σ local | 0,33 px | 0,32 | **0,24** | 0,36 | 0,35 | **0,26** |
+| Atraso | 0,26 quadro | 0,22 | 0,30 | 0,30 | 0,32 | 0,23 |
+
+F2 no `campo_lateral` (todo): medição → estimativa. Cobertura 72,4 → **92,1%**, na bola 71,6 → **80,3%**, tremor 0,88 → **0,64 px**.
+
+A leitura de 23/11 se mantém. O filtro preenche as falhas: +7 pontos na bola no CL e +11 no LC, e +15–27 pontos de cobertura. O tremor cai 23–26%. Nos mesmos quadros, o erro contra a marcação é igual (2,18 × 2,19 px no CL e 2,52 × 2,52 px no LC). Tabelas e gráficos em `outputs/experiments/<vídeo>/e1_F1*`.
+
+## Revisão (07/12) — E1 com o score por SVM ([046](046-svm-linear-no-score-combinado.md))
+
+Mesmos comandos da revisão de 06/12; `data/models/ball_scorer_campo_lateral.json` agora é o SVM. F1, vídeo todo, detector → medição → **estimativa** (entre parênteses, a logística de 06/12):
+
+| | `campo_lateral` | `lateral_c` |
+|---|---|---|
+| Cobertura | 82,0 → 77,5 → **94,1%** (75,9 → 73,9 → 91,3) | 70,9 → 61,9 → **94,7%** (61,5 → 57,1 → 88,2) |
+| Na bola | 76,4 → 73,9 → **81,2%** (74,5 → 73,0 → 81,7) | 63,9 → 58,1 → **71,2%** (59,4 → 56,1 → 70,6) |
+| Saídas com a bola invisível (detector / medição) | 171 / 114 de 1520 (64 / 53) | 115 / 67 de 511 (27 / 16) |
+| Tremor medição → estimativa, mediana | 0,97 → 0,77 px (0,88 → 0,70) | 1,04 → 0,83 px (1,01 → 0,78) |
+| Saltos > 20 px: medição / estimativa | 3 / 58 (2 / 48) | 2 / 135 (2 / 53) |
+
+F2 no CL: na bola 73,9 → **81,0%**, cobertura 76,8 → 94,1%, tremor 0,95 → 0,70 px.
+
+A leitura não muda: o filtro preenche falhas (+7 a +13 pontos na bola, +17 a +33 de cobertura) e reduz o tremor em ~20%. Com o SVM passam mais candidatas: a cobertura sobe, o acerto fica igual, e a estimativa salta mais no `lateral_c` (135 × 53), porque segue mais medições erradas com a bola invisível.
