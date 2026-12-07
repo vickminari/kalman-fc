@@ -8,8 +8,10 @@ import pandas as pd
 
 
 def load_annotations(path: Path, scale: float) -> pd.DataFrame:
-    """Lê data/annotations/<vídeo>.csv e converte x, y para px de processamento."""
+    """Lê os rótulos avaliáveis e converte x, y para px de processamento."""
     ann = pd.read_csv(path)
+    # Um centro ambíguo também não serve como exemplo de bola invisível no ajuste do score.
+    ann = ann[ann.visible.isin([0, 1])].copy()
     ann["gx"] = ann.x * scale
     ann["gy"] = ann.y * scale
     return ann

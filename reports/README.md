@@ -38,6 +38,8 @@ As medidas em pixels são na **resolução de processamento** (640 px de largura
 | [016](016-e1-trajetoria-crua-x-filtrada.md) | E1: detector bruto × medição aceita × estimativa; o filtro cobre as falhas (+7–12 pontos na bola) e tira ~25% do tremor | 23/11/2026 |
 | [017](017-e3-oclusao.md) | E3: oclusão simulada de 10/20/30 quadros e oclusões naturais; região de busca pela covariância com teto de 60 px; `max_dark` 20 confirmado | 23/11/2026 |
 | [018](018-reproducao-no-macos.md) | Reprodução no macOS com os dois vídeos originais e comparação entre OpenCV 5.0 e 5.1 | 23/11/2026 |
+| [028](028-novas-marcacoes-manuais-do-lateral.md) | Avaliação das 494 novas marcações manuais do lateral com as saídas fixas | 23/11/2026 |
+| [029](029-diagnostico-do-detector-com-rotulos-densos.md) | Diagnóstico das falhas de geração do detector com o lateral completo | 24/11/2026 |
 
 ## Decisões de planejamento (fora do código)
 

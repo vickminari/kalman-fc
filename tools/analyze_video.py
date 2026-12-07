@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from src.detector import BallDetector, DetectorParams, draw_candidates
+from src.evaluation import load_annotations
 from src.motion import CameraMotion
 from src.video import frames, open_video, processing_size, video_info
 
@@ -61,7 +62,7 @@ def evaluate(cands: pd.DataFrame, df: pd.DataFrame, ann_path: Path, scale: float
     - false_per_frame: candidatos que não são a bola, por quadro marcado;
     - erro do centroide (px de processamento) quando a bola é achada.
     """
-    ann = pd.read_csv(ann_path)
+    ann = load_annotations(ann_path, scale)
     ann = ann[ann.frame.isin(df.frame)]
     vis = ann[ann.visible == 1]
     by_frame = {f: g for f, g in cands.groupby("frame")}
@@ -74,7 +75,7 @@ def evaluate(cands: pd.DataFrame, df: pd.DataFrame, ann_path: Path, scale: float
             continue
         if g is None:
             continue
-        d = np.hypot(g.x - a.x * scale, g.y - a.y * scale)
+        d = np.hypot(g.x - a.gx, g.y - a.gy)
         ok = d <= radius
         false += int((~ok).sum())
         if ok.any():

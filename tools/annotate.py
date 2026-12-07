@@ -4,21 +4,25 @@ Uso (a partir da raiz do repositório):
 
     python -m tools.annotate videos/campo_lateral.mp4            # marca 1 a cada 5 quadros
     python -m tools.annotate videos/campo_lateral.mp4 --every 10 --start 30
+    python -m tools.annotate videos/campo_lateral.MOV --missing-only
+    python -m tools.annotate videos/campo_lateral.MOV --every 1 --start 120 --hide-candidates
 
 As marcações ficam em data/annotations/<nome do vídeo>.csv, com x e y em pixels do
 vídeo ORIGINAL (não da janela), para não depender da resolução de processamento.
-O arquivo é salvo a cada alteração.
+O arquivo é salvo a cada alteração. Em visible, 1 é visível, 0 é invisível e -1
+é ambígua (centro sem evidência suficiente, excluído da avaliação).
 
 Mouse:
     clique esquerdo   marca a bola neste quadro e avança --every quadros
     clique direito    marca "bola não visível" (oclusão / fora do quadro) e avança
 
 Teclado:
+    x                 marca a bola como ambígua e avança
     espaço            play / pause
     d  ou  →          próximo quadro          a  ou  ←    quadro anterior
     e                 avança --every quadros  q            volta --every quadros
     w / s             avança / volta 1 segundo
-    n                 próximo quadro ainda sem marcação (no passo --every)
+    n                 próximo quadro ainda sem marcação (no passo --every, ou quadro a quadro com --missing-only)
     u                 apaga a marcação deste quadro
     c                 liga/desliga os candidatos do detector
     m                 alterna máscara: nenhuma / grama / branco / candidatos
@@ -44,7 +48,7 @@ MASKS = [None, "grass", "white", "candidates"]
 
 
 class Annotations:
-    """Marcações por quadro: frame -> (x, y, visível), em pixels do vídeo original."""
+    """Marcações por quadro com coordenadas do original e código de visibilidade."""
 
     FIELDS = ["frame", "t", "x", "y", "visible"]
 
@@ -63,8 +67,16 @@ class Annotations:
         self.data[frame] = (x, y, 1)
         self.save()
 
+    def next_unmarked(self, start: int, last: int) -> int | None:
+        """Encontra a próxima lacuna, inclusive em trechos fora do passo original."""
+        return next((frame for frame in range(start, last + 1) if frame not in self.data), None)
+
     def set_invisible(self, frame: int) -> None:
         self.data[frame] = (float("nan"), float("nan"), 0)
+        self.save()
+
+    def set_ambiguous(self, frame: int) -> None:
+        self.data[frame] = (float("nan"), float("nan"), -1)
         self.save()
 
     def remove(self, frame: int) -> None:
@@ -112,6 +124,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("video")
     ap.add_argument("--every", type=int, default=5, help="passo entre quadros marcados (padrão 5)")
+    ap.add_argument("--missing-only", action="store_true",
+                    help="abre e avança somente pelos quadros sem rótulo, ignorando --every para marcação")
+    ap.add_argument("--hide-candidates", action="store_true",
+                    help="inicia sem mostrar as sugestões do detector")
     ap.add_argument("--start", type=float, default=0.0, help="início em segundos")
     ap.add_argument("--width", type=int, default=640, help="largura de processamento do detector")
     ap.add_argument("--zoom", type=float, default=1.5, help="zoom inicial da janela")
@@ -127,31 +143,61 @@ def main() -> None:
     frames = FrameCache(cap, (pw, ph))
     detector = BallDetector(DetectorParams())
 
-    state = dict(idx=int(args.start * info.fps), playing=False, show_cand=True, mask=0,
-                 loupe=True, zoom=args.zoom, mouse=(0, 0), dirty=True)
     last = info.n_frames - 1
+    start = int(args.start * info.fps)
+    if args.missing_only:
+        first_missing = ann.next_unmarked(max(0, start), last)
+        if first_missing is None:
+            first_missing = ann.next_unmarked(0, last)
+        if first_missing is None:
+            cap.release()
+            print(f"Todos os {info.n_frames} quadros já estão marcados em {out}.")
+            return
+        start = first_missing
+    state = dict(idx=start, playing=False, show_cand=not (args.missing_only or args.hide_candidates), mask=0,
+                 loupe=True, zoom=args.zoom, mouse=(0, 0), dirty=True, complete=False)
     win = "kalman-fc | anotacao"
 
     def goto(i: int) -> None:
         state["idx"] = int(np.clip(i, 0, last))
         state["dirty"] = True
 
+    def goto_missing() -> None:
+        idx = state["idx"]
+        target = ann.next_unmarked(idx + 1, last)
+        if target is None:
+            target = ann.next_unmarked(0, idx)
+        state["playing"] = False
+        if target is None:
+            state["complete"] = True
+            state["dirty"] = True
+        else:
+            goto(target)
+
+    def mark(save, *coords) -> None:
+        idx = state["idx"]
+        if not args.missing_only or idx not in ann.data:
+            save(idx, *coords)
+        state["playing"] = False
+        if args.missing_only:
+            goto_missing()
+        else:
+            goto(idx + args.every)
+
     def on_mouse(event, x, y, flags, _):
         px, py = x / state["zoom"], y / state["zoom"]
         state["mouse"] = (px, py)
         if event == cv2.EVENT_LBUTTONDOWN:
-            ann.set(state["idx"], px * to_orig, py * to_orig)
-            goto(state["idx"] + args.every)
+            mark(ann.set, px * to_orig, py * to_orig)
         elif event == cv2.EVENT_RBUTTONDOWN:
-            ann.set_invisible(state["idx"])
-            goto(state["idx"] + args.every)
+            mark(ann.set_invisible)
         elif event == cv2.EVENT_MOUSEMOVE and state["loupe"]:
             state["dirty"] = True
 
     cv2.namedWindow(win, cv2.WINDOW_AUTOSIZE)
     cv2.setMouseCallback(win, on_mouse)
     print(f"{info.path}: {info.n_frames} quadros, {info.fps:.2f} fps. Marcações em {out} "
-          f"({len(ann.data)} já existentes).")
+          f"({len(ann.data)} já existentes). Quadro inicial: {start}.")
 
     while True:
         if state["dirty"] or state["playing"]:
@@ -173,14 +219,18 @@ def main() -> None:
 
             if idx in ann.data:
                 x, y, vis = ann.data[idx]
-                if vis:
+                if vis == 1:
                     c = (int(round(x / to_orig)), int(round(y / to_orig)))
                     cv2.drawMarker(view, c, (0, 255, 0), cv2.MARKER_CROSS, 14, 1)
-            n_done = len(ann.data)
-            status = "MARCADO" if idx in ann.data else ("a marcar" if idx % args.every == 0 else "")
-            if idx in ann.data and not ann.data[idx][2]:
-                status = "NAO VISIVEL"
-            txt = (f"{idx}/{last}  {idx / info.fps:7.2f}s  {status}  | marcados: {n_done}"
+            count = (f"faltam: {info.n_frames - len(ann.data)}" if args.missing_only
+                     else f"marcados: {len(ann.data)}")
+            eligible = args.missing_only or idx % args.every == 0
+            status = "a marcar" if eligible else ""
+            if idx in ann.data:
+                status = {1: "VISIVEL", 0: "NAO VISIVEL", -1: "AMBIGUA"}[ann.data[idx][2]]
+            if state["complete"]:
+                status = "TODOS MARCADOS"
+            txt = (f"{idx}/{last}  {idx / info.fps:7.2f}s  {status}  | {count}"
                    f"  | mascara: {MASKS[state['mask']] or '-'}")
             cv2.rectangle(view, (0, 0), (view.shape[1], 18), (0, 0, 0), -1)
             cv2.putText(view, txt, (4, 13), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (255, 255, 255), 1, cv2.LINE_AA)
@@ -225,12 +275,17 @@ def main() -> None:
             goto(state["idx"] + int(round(info.fps)))
         elif ch == ord("s"):
             goto(state["idx"] - int(round(info.fps)))
+        elif ch == ord("x"):
+            mark(ann.set_ambiguous)
         elif ch == ord("n"):
-            i = (state["idx"] // args.every + 1) * args.every
-            while i <= last and i in ann.data:
-                i += args.every
-            goto(i)
-        elif ch == ord("u"):
+            if args.missing_only:
+                goto_missing()
+            else:
+                i = (state["idx"] // args.every + 1) * args.every
+                while i <= last and i in ann.data:
+                    i += args.every
+                goto(i)
+        elif ch == ord("u") and not args.missing_only:
             ann.remove(state["idx"])
             state["dirty"] = True
         elif ch == ord("c"):
@@ -249,7 +304,8 @@ def main() -> None:
             state["zoom"] = max(0.5, state["zoom"] - 0.25)
             state["dirty"] = True
 
-    ann.save()
+    if not args.missing_only:
+        ann.save()
     cv2.destroyAllWindows()
     print(f"{len(ann.data)} marcações salvas em {out}")
 
