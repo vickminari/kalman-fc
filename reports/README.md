@@ -58,6 +58,9 @@ As medidas em pixels são na **resolução de processamento** (640 px de largura
 | [034](034-elipse-sob-demanda-no-quadro-atual.md) | Elipse sob demanda e correção com a medição do quadro atual | 24/11/2026 |
 | [035](035-estampas-na-faixa-da-parede.md) | Falhas depois de 2:00 e proposta por contraste de estampa perto da parede | 24/11/2026 |
 | [036](036-mascara-complementar-com-branco-local.md) | Máscara complementar com estampa mais seletiva e branco no entorno imediato | 24/11/2026 |
+| [037](037-novos-videos-da-lateral.md) | Novos vídeos da lateral (`lateral_b` 4K/60 fps, `lateral_c` 1080p/30 fps), marcação de todos os quadros e saída do `campo_centro` | 06/12/2026 |
+| [038](038-validacao-no-lateral-c.md) | Validação no `lateral_c` (marcado inteiro, sem ajuste): 64,5% na bola contra 77–80% no `campo_lateral`; o score corta a bola por causa do `cool` mais baixo | 06/12/2026 |
+| [039](039-por-que-o-lateral-c-e-pior.md) | Por que o `lateral_c` é pior: não é limiar; o `cool` mede o tom do branco (balanço de branco automático) e a cena tem pés calçados e a base da rede como falsos | 06/12/2026 |
 
 ## Decisões de planejamento (fora do código)
 

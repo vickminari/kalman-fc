@@ -47,3 +47,33 @@ Isso obrigou a tornar adaptativos os limiares de "branco" do detector (ver [002]
 - O README lista os `.MOV` como vídeos principais; os `_low` ficam só para comparação.
 - Os vídeos ficam fora do git (`videos/` no `.gitignore`), com link para o Google Drive no README.
 - A bola mede de ~3 a ~30 px de diâmetro em 640 px de largura, dependendo da distância e do borrão de movimento.
+
+## Revisão (23/11) — nomes dos originais no macOS
+
+Os arquivos locais chegaram com os nomes do celular. A leitura direta com OpenCV confirmou a resolução de 1920×1080, ~29,994 fps e a contagem de quadros da tabela acima. As durações abaixo vêm de `n_frames / fps`.
+
+| Original | Nome usado pelo projeto | Quadros | Duração |
+|---|---|---:|---:|
+| `IMG_1521.MOV` | `campo_lateral.MOV` | 4169 | 138,99 s |
+| `IMG_1522.MOV` | `campo_centro.MOV` | 3722 | 124,09 s |
+
+O comando abaixo confere os arquivos após a renomeação.
+
+```bash
+for video in videos/campo_lateral.MOV videos/campo_centro.MOV; do
+  .venv/bin/python -c 'import sys; from src.video import open_video, video_info; c = open_video(sys.argv[1]); i = video_info(c, sys.argv[1]); print(i, i.duration, c.read()[0]); c.release()' "$video"
+done
+```
+
+Os nomes do projeto permitem localizar as marcações, a calibração e os modelos que os experimentos buscam pelo nome-base. No `src.main`, o modelo continua sendo fornecido por `--scorer`. Também seria possível fornecer `--annotations` e `--field` ao pipeline com os nomes da câmera, mas os experimentos ainda procurariam arquivos pelo nome-base original. A renomeação preserva o conteúdo e a indexação dos quadros.
+
+## Revisão (06/12) — novos vídeos da lateral
+
+Em 06/12 o Gabriel gravou dois vídeos novos da lateral, com o gol à esquerda. Os nomes vieram do celular e foram trocados para nomes do projeto, sem recodificar. O conteúdo e a numeração dos quadros não mudaram. Valores lidos com OpenCV 5.0:
+
+| Original | Nome usado pelo projeto | Resolução | fps | Quadros | Duração |
+|---|---|---|---:|---:|---:|
+| `IMG_1671.MOV` | `lateral_b.MOV` | 3840×2160 (HEVC) | 59,924 | 7976 | 133,1 s |
+| `IMG_1672.MOV` | `lateral_c.MOV` | 1920×1080 (HEVC) | 29,994 | 3715 | 123,9 s |
+
+O `lateral_b` também é processado a 640×360. A conversão das marcações continua sendo `pw / largura_original`, que agora vale 640 / 3840. A decodificação sequencial em CPU ficou em ~108 quadros/s no 4K e ~456 quadros/s no 1080p. Decisão de uso dos vídeos no [report 037](037-novos-videos-da-lateral.md).
