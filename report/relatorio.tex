@@ -327,11 +327,11 @@ padrão e usamos 30 na demonstração da oclusão proposital.
 
 Num computador sem GPU (Intel Core i5-11400F, 6 núcleos, OpenCV 5.0), o
 sistema completo, da leitura do vídeo original (1080p, HEVC) à estimativa,
-roda a \textbf{30,5~quadros/s} a 640$\times$360 e a \textbf{24,4} a
+roda a \textbf{41,8~quadros/s} a 640$\times$360 e a \textbf{36,9} a
 853$\times$480 (16:9, com mais pixels que 640$\times$480); com a entrada já
-reduzida, como a de uma webcam, a 35,0 e 28,2. O detector responde por metade
-do tempo, o score por um quarto e a estabilização pelo resto; Kalman, gating e
-trilha custam 0,3~ms por quadro.
+reduzida, a 46,2 e 39,5. Leitura, estabilização e detector rodam em
+\textit{threads} paralelas (em sequência: 31,0 e 27,5, com a mesma trilha);
+Kalman, gating e trilha custam 0,3~ms por quadro.
 
 \textbf{Limitações.} Quando um pé cobre a bola, ele está onde a predição a
 espera, dentro da região de busca: o gating não pode recusá-lo, só a
@@ -356,7 +356,8 @@ pela predição no escuro do que pela suavização.
 
 \textbf{Divisão de tarefas.} Gabriel: gravação dos vídeos e medidas do campo,
 marcação manual, detector (vários limiares e balanço de branco), score por SVM,
-experimentos de chute e bola no ar e revisão dos experimentos. José Victor:
+experimentos de chute e bola no ar, otimização do desempenho (\textit{threads})
+e revisão dos experimentos. José Victor:
 filtro de Kalman, gating e trilha, estabilização, score combinado, geometria do
 campo e minimapa, primeira versão dos experimentos e relatório. Os dois
 revisaram todo o código.

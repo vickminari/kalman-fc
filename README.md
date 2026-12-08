@@ -28,7 +28,7 @@ Filtro em pixels (F1), parâmetros padrão, vídeos inteiros. Medidos em Windows
 | Medição aceita a até 10 px da bola | 74,9% | 54,8% |
 | Cobertura da estimativa | 95,5% | 94,9% |
 | Tremor medição → estimativa | 0,91 → 0,72 px | 1,05 → 0,81 px |
-| Quadros por segundo, de ponta a ponta, 640×360 / 853×480 | 30,5 / 24,4 | — |
+| Quadros por segundo, de ponta a ponta, 640×360 / 853×480 | 41,8 / 36,9 | — |
 
 Na oclusão proposital do `campo_lateral` (bola escondida por 28 quadros, 1:52–1:53), com `--max-dark 30` a mesma trilha atravessa a oclusão só com a predição e retoma a correção no primeiro quadro em que a bola volta.
 
@@ -45,7 +45,7 @@ Na oclusão proposital do `campo_lateral` (bola escondida por 28 quadros, 1:52�
 | E1: trajetória crua × filtrada | [`experiments/e1_raw_vs_filtered.py`](experiments/e1_raw_vs_filtered.py) | [report 016](reports/016-e1-trajetoria-crua-x-filtrada.md) |
 | E2: três valores de Σd | [`experiments/e2_sigma_a.py`](experiments/e2_sigma_a.py) | [report 014](reports/014-e2-sigma-a-e-ruido-de-processo-adaptativo.md) |
 | E3: oclusão de 10–30 quadros | [`experiments/e3_occlusion.py`](experiments/e3_occlusion.py) | [report 017](reports/017-e3-oclusao.md), [report 047](reports/047-revisao-windows-oclusao-real-e-relatorio.md) |
-| ≥ 15 quadros/s a 640×480 | `pipeline_fps` em `outputs/<tag>/track.json` | [report 001](reports/001-videos-e-resolucao.md), [report 047](reports/047-revisao-windows-oclusao-real-e-relatorio.md) |
+| ≥ 15 quadros/s a 640×480 | `wall_fps` (de ponta a ponta) em `outputs/<tag>/track.json` | [report 047](reports/047-revisao-windows-oclusao-real-e-relatorio.md), [report 048](reports/048-desempenho-paralelismo.md) |
 
 Não usamos rastreadores prontos nem redes neurais. O classificador das candidatas é um SVM linear sobre oito atributos feitos à mão.
 

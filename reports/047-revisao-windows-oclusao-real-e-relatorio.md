@@ -92,7 +92,7 @@ Média de duas execuções de 60 s (`campo_lateral`, quadros 0–1799), sem grav
 
 - **Trocar o padrão para `max_dark` = 30 (1 s):** descartada pela tabela acima (custo de 3,6 pontos no `lateral_c`).
 - **Usar os números do macOS no relatório:** descartada. As saídas não estão no repositório, e misturar máquinas deixaria o relatório inconsistente (o `lateral_c` diverge 4,6 pontos).
-- **Otimizar o detector para ganhar fps:** não é necessário para o requisito (24 quadros/s a 853×480). Se for preciso, os candidatos óbvios são calcular o LSS só nas candidatas que ainda podem passar no limiar e o balanço de branco sobre uma amostra de pixels. Não foi feito.
+- **Otimizar o detector para ganhar fps:** não é necessário para o requisito (24 quadros/s a 853×480). Feito depois pelo Gabriel sem mudar resultados ([048](048-desempenho-paralelismo.md)): 41,8 / 36,9 quadros/s nesta máquina. Se for preciso, os candidatos óbvios são calcular o LSS só nas candidatas que ainda podem passar no limiar e o balanço de branco sobre uma amostra de pixels. Não foi feito.
 
 ## Consequências
 

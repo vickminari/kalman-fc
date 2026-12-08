@@ -199,7 +199,7 @@ Mesmo código e mesmos padrões da tabela de 07/12, medidos num só computador (
 | Tremor medição → estimativa | 0,91 → 0,72 px | 1,05 → 0,81 px |
 | E3, N = 10 / 20 / 30, recuperados ≤ 10 px (`max_dark` 20) | 59 / 46 / 36% | 66 / 40 / 27% |
 | F2 (CL): estimativa na bola (todo) | 82,0% | — |
-| Ponta a ponta, 640 / 853 px | 30,5 / 24,4 quadros/s | — |
+| Ponta a ponta, 640 / 853 px (paralelo, 048) | 41,8 / 36,9 quadros/s (sequencial: 31,0 / 27,5) | — |
 
 A suíte do `main` tem **82 testes** (os 118 citados acima incluem os do branch `experimentos`, que a dupla deixou de lado em 08/12). Oclusão proposital: com `max_dark` 30 a mesma trilha atravessa os 28 quadros e retoma a correção na volta da bola; o padrão continua 20.
 
