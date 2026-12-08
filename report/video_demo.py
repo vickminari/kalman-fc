@@ -6,7 +6,7 @@ Antes, gere os clipes usados (todos com os parâmetros padrão, salvo o indicado
 
     M=data/models/ball_scorer_campo_lateral.json
     python -m src.main videos/campo_lateral.MOV --scorer $M --save-video --tag rev_campo_lateral
-    python -m src.main videos/lateral_c.MOV     --scorer $M --no-field --save-video --tag rev_lateral_c
+    python -m src.main videos/lateral_c.MOV     --scorer $M --save-video --tag rev_lateral_c
     python -m src.main videos/campo_lateral.MOV --scorer $M --start 100 --end 118 --max-dark 30 --save-video --tag demo_oclusao_d30
     python -m src.main videos/campo_lateral.MOV --scorer $M --start 100 --end 118 --max-dark 20 --save-video --tag demo_oclusao_d20
     python -m src.main videos/campo_lateral.MOV --scorer $M --no-field --start 14 --end 20 --sigma-a 300  --no-maneuver --save-video --tag demo_e2_sa300
@@ -267,7 +267,8 @@ def segments() -> Iterator[np.ndarray]:
     # 8. outro vídeo
     lc = Clip("rev_lateral_c")
     yield from timed([(0, "Outro vídeo, gravado em outro dia e não usado no treino do score "
-                          "(lateral_c): o mesmo sistema, sem nenhum ajuste.")],
+                          "(lateral_c): o mesmo detector e o mesmo filtro, sem ajuste; "
+                          "o minimapa usa a calibração deste vídeo.")],
                      (f for _, f in lc.frames(2670, 2969)))
 
     # 9. limitação
