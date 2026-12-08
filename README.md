@@ -1,212 +1,222 @@
 # Kalman FC
 
-Rastreamento da bola em um jogo de futebol com um filtro de Kalman implementado do zero e projeção da trajetória em um campo virtual.
+Rastreamento da bola em um jogo de futebol com um filtro de Kalman implementado pela dupla, a partir de vídeos gravados por nós com o celular na mão.
 
-Trabalho final de Visão Computacional (UFPI, 2026.2). Dupla: Gabriel Lopes Bastos e José Victor Vieira de Oliveira.
+Trabalho final de Visão Computacional (UFPI, 2026.2, Prof. Kelson Aires). Dupla: Gabriel Lopes Bastos e José Victor Vieira de Oliveira.
 
-> Em construção. O pipeline já roda de ponta a ponta: estabilização, detector, score combinado dos candidatos, Kalman com gating e lógica de trilha (em pixels ou em metros no campo), vídeo com as sobreposições e minimapa do campo. Os experimentos obrigatórios E1–E3 têm scripts próprios (seção "Experimentos do enunciado"). Faltam o relatório e o vídeo de entrega.
+| Entregável | Onde está |
+|---|---|
+| Relatório (PDF, 6 páginas) | [`report/relatorio.pdf`](report/relatorio.pdf) (fonte LaTeX em [`report/`](report/)) |
+| Vídeo de demonstração (1–3 min) | *link a adicionar* |
+| Vídeos gravados pela dupla | [Google Drive](https://drive.google.com/drive/folders/1hXzP4CNUjGQO7pOYsEOfk_iwmfEEQVic?usp=sharing) |
+| Marcações manuais (verdade de campo) | [`data/annotations/`](data/annotations/) |
+| Registro das decisões técnicas, com os números e os comandos | [`reports/`](reports/README.md) |
+
+## Em uma frase
+
+A cada quadro, um detector por cor no HSV (com morfologia e componentes conectados) gera candidatas à bola, um classificador linear descarta pés, mãos e calções, e o **filtro de Kalman de velocidade constante** escolhe a medição pela distância de Mahalanobis, corrige a estimativa e, quando a bola some, segue só com a predição por até `max_dark` quadros.
+
+![Passos intermediários do detector](report/figs/passos.jpg)
+
+## Resultados principais
+
+Filtro em pixels (F1), parâmetros padrão, vídeos inteiros. Medidos em Windows, Intel Core i5-11400F, OpenCV 5.0 (detalhes no [report 047](reports/047-revisao-windows-oclusao-real-e-relatorio.md)).
+
+| | `campo_lateral` | `lateral_c` |
+|---|---:|---:|
+| Estimativa a até 10 px da bola (quadros com a bola visível) | 81,5% | 66,6% |
+| Medição aceita a até 10 px da bola | 74,9% | 54,8% |
+| Cobertura da estimativa | 95,5% | 94,9% |
+| Tremor medição → estimativa | 0,91 → 0,72 px | 1,05 → 0,81 px |
+| Quadros por segundo, de ponta a ponta, 640×360 / 853×480 | 30,5 / 24,4 | — |
+
+Na oclusão proposital do `campo_lateral` (bola escondida por 28 quadros, 1:52–1:53), com `--max-dark 30` a mesma trilha atravessa a oclusão só com a predição e retoma a correção no primeiro quadro em que a bola volta.
+
+## Onde cada requisito do enunciado está
+
+| Requisito | Código | Evidência |
+|---|---|---|
+| Filtro de Kalman da dupla: x, D, M, Σd, Σm | [`src/kalman.py`](src/kalman.py) | [report 004](reports/004-filtro-de-kalman.md) |
+| Validação contra o `cv2.KalmanFilter` (usado só aqui) | [`tests/test_kalman_vs_opencv.py`](tests/test_kalman_vs_opencv.py) | `python -m pytest -q tests/test_kalman_vs_opencv.py` |
+| Detector com técnicas da disciplina | [`src/detector.py`](src/detector.py), [`src/scoring.py`](src/scoring.py) | reports [002](reports/002-detector.md), [045](reports/045-varios-limiares-de-branco.md), [046](reports/046-svm-linear-no-score-combinado.md) |
+| Região de busca pela covariância prevista (Mahalanobis, χ²) | [`src/gating.py`](src/gating.py) | [report 005](reports/005-gating-e-trilha.md) |
+| Só predição por até N quadros e retomada da correção | [`src/tracker.py`](src/tracker.py) (`max_dark`) | [report 017](reports/017-e3-oclusao.md) |
+| Medição em azul, predição em vermelho, estimativa em laranja, rastro, "NO ESCURO" | [`src/viz.py`](src/viz.py) | [report 012](reports/012-visualizacao-honesta-da-predicao.md) |
+| E1: trajetória crua × filtrada | [`experiments/e1_raw_vs_filtered.py`](experiments/e1_raw_vs_filtered.py) | [report 016](reports/016-e1-trajetoria-crua-x-filtrada.md) |
+| E2: três valores de Σd | [`experiments/e2_sigma_a.py`](experiments/e2_sigma_a.py) | [report 014](reports/014-e2-sigma-a-e-ruido-de-processo-adaptativo.md) |
+| E3: oclusão de 10–30 quadros | [`experiments/e3_occlusion.py`](experiments/e3_occlusion.py) | [report 017](reports/017-e3-oclusao.md), [report 047](reports/047-revisao-windows-oclusao-real-e-relatorio.md) |
+| ≥ 15 quadros/s a 640×480 | `pipeline_fps` em `outputs/<tag>/track.json` | [report 001](reports/001-videos-e-resolucao.md), [report 047](reports/047-revisao-windows-oclusao-real-e-relatorio.md) |
+
+Não usamos rastreadores prontos nem redes neurais. O classificador das candidatas é um SVM linear sobre oito atributos feitos à mão.
 
 ## Instalação
 
-Python 3.10+.
+Python 3.10 ou mais novo (testado com 3.12).
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate          # Windows
+.venv\Scripts\activate          # Windows (no Linux/macOS: source .venv/bin/activate)
 pip install -r requirements.txt
+python -m pytest -q             # 82 testes
 ```
+
+O `requirements.txt` fixa o **OpenCV 5.0.0**, a versão usada nos resultados. O OpenCV 5.1 muda um pouco a estabilização e os números ([report 018](reports/018-reproducao-no-macos.md)).
+
+No Windows, se aparecer `UnicodeEncodeError` (por exemplo, no `--help`, que tem letras gregas), rode antes `set PYTHONIOENCODING=utf-8` (cmd) ou `$env:PYTHONIOENCODING="utf-8"` (PowerShell).
 
 ## Vídeos
 
-Os vídeos ficam em `videos/` e não vão para o git (são grandes). Link para download: [Google Drive](https://drive.google.com/drive/folders/1HU5ME9qZoU7-Lw3eNfwIuzcSpIY61OWP?usp=share_link).
+Os vídeos não vão para o git, porque são grandes. Baixe-os do [Google Drive](https://drive.google.com/drive/folders/1hXzP4CNUjGQO7pOYsEOfk_iwmfEEQVic?usp=sharing) para a pasta `videos/`. O código encontra as marcações e a calibração do campo pelo nome do arquivo, então **renomeie os dois vídeos novos**, que estão no Drive com o nome do celular:
 
-| Arquivo | Conteúdo |
-|---|---|
-| `videos/campo_lateral.MOV` | Teste: metade do campo, câmera na lateral (1920×1080, 30 fps, HEVC) |
-| `videos/campo_centro.MOV` | Teste: metade do campo, câmera no meio-campo olhando o gol (1920×1080, 30 fps, HEVC) |
-| `videos/*_low.mp4` | Versões reduzidas e recortadas dos mesmos vídeos (848×480), só para comparação |
+| No Drive | Salvar em `videos/` como | Conteúdo | Uso |
+|---|---|---|---|
+| `campo_lateral.MOV` | `campo_lateral.MOV` | 1920×1080, 30 fps, 139 s, câmera na lateral | Base: marcação completa, calibração do campo, oclusão proposital |
+| `IMG_1672.MOV` | `lateral_c.MOV` | 1920×1080, 30 fps, 124 s, mesma posição, outro dia | Base: marcação completa, não usado no treino do score |
+| `IMG_1671.MOV` | `lateral_b.MOV` | 3840×2160, 60 fps, 133 s | Teste qualitativo (sem marcação) |
+| `campo_centro.MOV` | `campo_centro.MOV` | 1920×1080, 30 fps, câmera no meio-campo | Primeira fase do trabalho; saiu da análise final ([report 037](reports/037-novos-videos-da-lateral.md)) |
 
-O OpenCV lê os `.MOV` diretamente; não é preciso converter. Os vídeos de teste foram gravados com a **câmera na mão**, e o movimento dela é compensado por `src/stabilize.py`.
+O `IMG_1521.MOV` do Drive é o mesmo arquivo que o `campo_lateral.MOV` (o original do celular), e o `campo_centro_low.mp4` é uma cópia reduzida usada só em comparações antigas.
+
+Os vídeos foram gravados à noite, sob refletores, com um iPhone 15 **na mão**. O movimento da câmera é compensado por [`src/stabilize.py`](src/stabilize.py). O OpenCV lê os `.MOV` (HEVC) diretamente, sem conversão. Todo o processamento é feito com o quadro reduzido a 640 px de largura (640×360).
 
 ## Como rodar
 
 Todos os comandos rodam a partir da raiz do repositório.
 
-### Rastrear a bola (pipeline completo)
+### Rastrear a bola
 
 ```bash
 python -m src.main videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --save-video
-python -m src.main videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --metric --save-video   # F2
-python -m src.main videos/campo_lateral.MOV --start 30 --end 60 --show   # janela ao vivo
-python -m src.main 0 --show                                              # câmera ao vivo
 ```
 
-Por quadro, o pipeline faz:
+Use sempre `--scorer data/models/ball_scorer_campo_lateral.json`, inclusive nos outros vídeos. Sem ele, a trilha usa só o score do detector e acerta bem menos.
 
-1. estabilização (H quadro → referência);
-2. detector;
-3. score combinado (com `--scorer`): movimento compensado + auto-similaridade local + tamanho esperado; os candidatos abaixo do limiar são descartados;
-4. candidatos levados para a referência;
-5. predição de Kalman;
-6. gating por Mahalanobis (χ²);
-7. correção ou "no escuro";
-8. sobreposições.
+Saídas em `outputs/<vídeo>/` (ou `outputs/<tag>/` com `--tag`):
 
-Parâmetros do filtro:
+- `tracked.mp4`: medição aceita (azul), predição e região de busca (vermelho), estimativa e rastro (laranja), faixa "NO ESCURO" sem medição e, quando existe a calibração do campo, o minimapa com a velocidade em km/h;
+- `track.csv`: estado da trilha, medição, estimativa, velocidade e homografia da estabilização, quadro a quadro;
+- `track.json`: parâmetros, `pipeline_fps` e a comparação com as marcações manuais (`vs_annotations`), quando o vídeo tem marcação.
 
-- `--sigma-a`: aceleração não modelada, em px/s² (o compromisso entre filtro teimoso e nervoso);
-- `--sigma-m`: ruído da medição, em px;
-- `--gate`: probabilidade do χ² usada no gating;
-- `--max-dark`: quantos quadros o filtro segue só com a predição antes de perder a trilha;
-- `--no-stab`: desliga a compensação da câmera.
-
-Filtro e campo:
-
-- `--metric`: filtro F2, com o Kalman em metros no campo. Σm de cada quadro vem da propagação do σm (px) pelo jacobiano da homografia. Sem a opção, o filtro é o F1, em px do quadro de referência;
-- `--field` / `--no-field`: calibração do campo. O padrão é `data/calib/<vídeo>_field.json`. Quando ela existe, o vídeo de saída ganha o minimapa e a velocidade em km/h.
-
-Opções do score combinado:
-
-- `--scorer`: modelo JSON gerado por `experiments/candidate_features.py`. Sem ele, a trilha usa o score do detector;
-- `--no-filter`: só reordena os candidatos, sem descartar nenhum.
-
-Gera em `outputs/<vídeo>/`:
-
-- `track.csv`: estado, medição aceita, predição, estimativa, S e H, quadro a quadro;
-- `track.json`: parâmetros, FPS e a comparação com as marcações manuais (quando existirem);
-- `tracked.mp4`: vídeo com medição (azul), predição e região de busca (vermelho), estimativa e rastro (laranja) e a faixa "NO ESCURO".
-
-### Calibrar o campo (homografia do chão)
+Outros usos:
 
 ```bash
-python -m tools.calibrate_field videos/campo_lateral.MOV
+python -m src.main videos/lateral_c.MOV --scorer data/models/ball_scorer_campo_lateral.json --save-video
+python -m src.main videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --metric --save-video   # filtro em metros (F2)
+python -m src.main videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --start 30 --end 60 --show   # janela ao vivo
+python -m src.main 0 --scorer data/models/ball_scorer_campo_lateral.json --show                        # câmera ao vivo
 ```
 
-Lê os marcos do quadro 0 em `data/calib/<vídeo>_landmarks.json`: bases e topos das traves, retas das paredes, e as opções de calibração. Estima a pose da câmera por mínimos quadrados, com a K do iPhone 15 (calibração de Zhang das fotos; f do vídeo estimada na cena).
+Na janela (`--show`): `q` ou `ESC` sai e `espaço` pausa.
 
-Gera:
+| Opção | Efeito | Padrão |
+|---|---|---|
+| `--sigma-a` | Aceleração não modelada (Σd): o compromisso entre filtro teimoso e nervoso | 2000 px/s² (F1), 40 m/s² (F2) |
+| `--no-maneuver` | Desliga a detecção de manobra (Σd × 8 na predição seguinte a uma medição com d² > 3) | ligada |
+| `--sigma-m` | Ruído da medição (Σm = σm² I) | 1,5 px |
+| `--gate` | Probabilidade do χ² com 2 graus de liberdade da região de busca | 0,99 (d² ≤ 9,21) |
+| `--max-dark` | Quadros só com predição antes de perder a trilha | 20 |
+| `--metric` | Filtro em metros no plano do campo; Σm propagado pelo jacobiano da homografia | desligado |
+| `--no-field` | Sem minimapa, mesmo com calibração | — |
+| `--no-stab` | Sem compensação da câmera | — |
+| `--width` | Largura de processamento | 640 |
+| `--start`, `--end` | Trecho do vídeo, em segundos | vídeo todo |
 
-- `data/calib/<vídeo>_field.json`, a calibração;
-- `outputs/<vídeo>/field_overlay.jpg`, com o campo projetado sobre o vídeo, para conferência.
-
-O mundo é definido assim: X ao longo da linha do gol (escanteios em X = 0 e X = 13 m, traves em 5 e 8 m), Y entrando no campo, Z para cima.
-
-### Analisar um vídeo
+### Oclusão proposital (trecho do vídeo de demonstração)
 
 ```bash
-python -m tools.analyze_video videos/campo_lateral.MOV --save-video
+python -m src.main videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --no-field --start 100 --end 118 --max-dark 30 --save-video --tag oclusao_real
+python -m src.main videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --no-field --start 100 --end 118 --max-dark 20 --save-video --tag oclusao_real_d20
 ```
 
-Gera em `outputs/<vídeo>/`:
-
-- `summary.json` com as estatísticas gerais;
-- `frames.csv` e `candidates.csv`, com os dados quadro a quadro;
-- `plots.png`, com o número de candidatos, o movimento da câmera e o tamanho da bola por posição;
-- `debug_grid.jpg`, com as máscaras intermediárias;
-- `overlay.mp4`, com a borda do campo e os candidatos (melhor em azul).
-
-Se existir um arquivo de marcações em `data/annotations/<vídeo>.csv`, o resumo inclui a comparação com ele: recall do detector, frequência com que o melhor candidato é a bola, falsos candidatos por quadro e erro do centroide.
-
-### Compensar o movimento da câmera
-
-```bash
-python -m tools.stabilize_video videos/campo_lateral.MOV --save-video
-```
-
-Estima, para cada quadro, a homografia que o leva ao plano do quadro de referência (o primeiro quadro). O rastreamento quadro a quadro usa Lucas-Kanade e RANSAC, e a deriva é corrigida periodicamente casando o quadro atual com um quadro-chave via ORB.
-
-Gera em `outputs/<vídeo>/`:
-
-- `stabilization.csv` e `stabilization.json`, com as homografias e as estatísticas;
-- `mosaic.jpg`, com todos os quadros projetados no plano da referência;
-- `stabilized.mp4`, o vídeo projetado sobre o mosaico. Se a estabilização estiver boa, parede, gol e grama ficam parados e só os jogadores e a bola se movem.
-
-### Marcar a bola à mão (verdade de campo)
-
-```bash
-python -m tools.annotate videos/campo_lateral.MOV --every 5
-```
-
-- **Clique esquerdo** marca a bola. **Clique direito** marca que a bola não está visível (oclusão ou fora do quadro).
-- **Navegação:** `espaço` dá play/pause, `a`/`d` volta/avança um quadro e `n` vai para o próximo quadro ainda sem marcação.
-- **Visualização:** `c` liga/desliga os candidatos do detector e `m` alterna entre as máscaras.
-- **Sair:** `ESC`.
-- A lista completa de teclas está no topo de [tools/annotate.py](tools/annotate.py).
-- As marcações são salvas em `data/annotations/<vídeo>.csv`, em pixels do vídeo original.
-
-### Varrer parâmetros da trilha
-
-```bash
-python -m experiments.sweep_tracker videos/campo_lateral.MOV --end 30
-```
-
-Roda a estabilização e o detector uma vez e depois o rastreador para cada combinação de `--sigma-a` e `--gate`. Mostra, contra as marcações manuais, a porcentagem de quadros com a estimativa na bola, a fração do tempo no escuro e as medições aceitas com a bola fora de vista. Com `--out tabela.csv`, salva a tabela.
-
-### Comparar detectores e pistas dos candidatos
-
-```bash
-python -m experiments.candidate_features videos/campo_lateral.MOV
-```
-
-Sobre os quadros marcados, compara três geradores de candidatos: HSV, blob por LoG em escala e `SimpleBlobDetector`. Para cada candidato, calcula atributos (movimento com a câmera compensada, auto-similaridade local de Shechtman & Irani, tamanho esperado pela perspectiva) e mede quanto cada um separa a bola dos falsos (AUC).
-
-O ajuste usa a primeira metade das marcações e a avaliação, a segunda. O script salva o modelo do score combinado em `data/models/ball_scorer_<vídeo>.json` e os resultados em `outputs/experiments/<vídeo>/`.
+Com 30, a trilha fica 28 quadros no escuro (quadros 3375–3402) e retoma a correção em 3403. Com 20, a trilha é perdida em 3395 e uma nova é confirmada em 3405. O padrão continua 20 porque, no vídeo inteiro do `lateral_c`, 30 acerta menos ([report 047](reports/047-revisao-windows-oclusao-real-e-relatorio.md)).
 
 ### Experimentos do enunciado (E1–E3)
 
-Os três repetem só a trilha sobre os candidatos guardados em `outputs/experiments/<vídeo>/replay_cache.pkl` (a primeira execução processa o vídeo, ~7 min; depois, segundos). Tabelas e gráficos ficam em `outputs/experiments/<vídeo>/`; a análise está em `reports/`.
+Os três rodam só a trilha sobre as candidatas guardadas em `outputs/experiments/<vídeo>/replay_cache.pkl`. A primeira execução de cada vídeo processa o vídeo inteiro (alguns minutos); as seguintes levam segundos. O cache é refeito sozinho quando o detector ou o modelo do score mudam. Tabelas e gráficos vão para `outputs/experiments/<vídeo>/`.
 
 ```bash
-python -m experiments.e1_raw_vs_filtered videos/campo_lateral.MOV            # E1: detector bruto × filtrada (reports/016)
-python -m experiments.e2_sigma_a videos/campo_lateral.MOV --sigma-a 300 1000 4000 --adaptive 2000:3:8   # E2: três σa (reports/014)
-python -m experiments.e3_occlusion videos/campo_lateral.MOV --max-dark 20 30 # E3: oclusão de 10–30 quadros (reports/017)
+# E1: detector bruto × medição aceita × estimativa (cobertura, acerto, tremor, atraso)
+python -m experiments.e1_raw_vs_filtered videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json
+python -m experiments.e1_raw_vs_filtered videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --metric
+
+# E2: três σa (teimoso 300, intermediário 1000, nervoso 4000 px/s²) e o padrão adaptativo
+python -m experiments.e2_sigma_a videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --sigma-a 300 1000 4000 --adaptive 2000:3:8
+
+# E3: oclusão simulada de 10, 20 e 30 quadros, com max_dark 20 e 30, e oclusões naturais
+python -m experiments.e3_occlusion videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --max-dark 20 30
 ```
 
-Acrescente `--metric` ao E1 e ao E2 para o filtro em metros (F2; no E2, com `--sigma-a 10 40 150 --adaptive 40:3:16`). O E3 roda F1 e F2 juntos.
+Para o `lateral_c`, troque o vídeo e mantenha o mesmo `--scorer`. Esse vídeo não tem calibração do campo, então não roda `--metric`.
 
-### Testes
+Para varrer parâmetros da trilha sobre o mesmo cache:
 
 ```bash
-python -m pytest -q
+python -m experiments.replay_tracker videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --max-dark 15 20 25 30 --sigma-a 1000 2000
 ```
+
+### Figuras e PDF do relatório
+
+```bash
+python -m report.figuras passos      # passos intermediários do detector
+python -m report.figuras recortes    # recortes dos gráficos do E1 e do E2 (rode o E1 e o E2 antes)
+python -m report.figuras oclusao     # oclusão proposital (rode antes o comando com --tag oclusao_real)
+cd report && pdflatex relatorio && bibtex relatorio && pdflatex relatorio && pdflatex relatorio
+```
+
+## Ferramentas
+
+| Comando | Para quê |
+|---|---|
+| `python -m tools.annotate videos/<vídeo>.MOV --every 5` | Marcação manual da bola. Clique esquerdo: bola; clique direito: bola invisível; `x`: centro ambíguo; `n`: próximo quadro sem marcação; `ESC`: salva e sai. Lista de teclas no topo de [`tools/annotate.py`](tools/annotate.py). Salva em `data/annotations/<vídeo>.csv`, em px do vídeo original |
+| `python -m tools.analyze_video videos/<vídeo>.MOV --save-video` | Só o detector: candidatas por quadro, máscaras intermediárias (`debug_grid.jpg`) e, com marcação, o recall |
+| `python -m tools.stabilize_video videos/<vídeo>.MOV --save-video` | Só a estabilização: homografias, mosaico e vídeo estabilizado para conferência |
+| `python -m tools.calibrate_field videos/campo_lateral.MOV` | Pose da câmera a partir das traves e paredes (`data/calib/<vídeo>_landmarks.json`), com a K do iPhone 15. Gera `data/calib/<vídeo>_field.json` e `field_overlay.jpg` para conferência |
+
+## Outros experimentos
+
+Cada um está descrito no report indicado.
+
+| Script | Report |
+|---|---|
+| `experiments/candidate_features.py`: detectores (HSV, LoG, SimpleBlob) e atributos das candidatas; treina a regressão logística do score | [007](reports/007-candidatos-falsos-e-detectores.md), [015](reports/015-falsos-positivos-de-pele-e-cor-da-bola.md) |
+| `experiments/svm_scorer.py`: SVM linear sobre os mesmos atributos (o modelo padrão) | [046](reports/046-svm-linear-no-score-combinado.md) |
+| `experiments/sigma_m.py`: ruído de medição medido nos vídeos | [004](reports/004-filtro-de-kalman.md) |
+| `experiments/track_diagnostics.py`: régua de diagnóstico de uma trilha (ganho em regime, saltos, episódios no escuro) | [011](reports/011-regua-de-diagnostico-da-trilha.md) |
+| `experiments/skin_check.py`: pele × cor da bola | [015](reports/015-falsos-positivos-de-pele-e-cor-da-bola.md) |
+| `experiments/segmentation_ablation.py`: variantes da segmentação do branco | [042](reports/042-segmentacao-do-branco-nos-dois-videos.md) |
+| `experiments/guided_search.py`: busca local por correlação dentro da região de busca | [043](reports/043-deteccao-guiada-pelo-kalman.md) |
+| `experiments/sweep_tracker.py`: primeira varredura de σa × gating | [005](reports/005-gating-e-trilha.md) |
+
+O branch `experimentos` guarda tentativas de detectar a bola no ar e de retomar a trilha após chutes (reports 019–036). Nenhuma delas entrou no pipeline.
 
 ## Estrutura
 
 ```
 src/
-  video.py      leitura de vídeo/câmera e redimensionamento
-  detector.py   detector da bola (HSV + borda do campo + morfologia + forma)
-  motion.py     movimento global da câmera entre quadros (correlação de fase, diagnóstico)
-  stabilize.py  homografia quadro -> referência (compensação da câmera na mão)
-  motion_cue.py movimento de cada candidato com a câmera compensada
-  lss.py        descritor de auto-similaridade local (Shechtman & Irani, 2007)
-  blob_detector.py  detectores de blob (LoG em escala, SimpleBlobDetector), para comparação
-  scoring.py    score combinado dos candidatos (regressão logística sobre as pistas)
-  field.py      intrínsecos (iPhone 15), pose da câmera por marcos, homografia do chão, jacobiano
-  minimap.py    campo virtual (minimapa) com a bola, o rastro e a velocidade
-  kalman.py     filtro de Kalman (predição/correção em NumPy) e modelo de velocidade constante
-  gating.py     região de busca: Mahalanobis, limiar χ², elipse
-  tracker.py    lógica de trilha (tentativa, rastreando, no escuro, perda, reinício)
-  viz.py        sobreposições nas cores da aula
-  evaluation.py comparação com a verdade de campo
-  synthetic.py  sequências sintéticas para testar o filtro sem vídeo
-  main.py       pipeline completo (arquivo ou câmera)
-tools/
-  analyze_video.py    análise de um vídeo
-  stabilize_video.py  estabilização + mosaico + vídeo de verificação
-  calibrate_field.py  calibração do campo a partir dos marcos
-  annotate.py         marcação manual / inspeção do detector
-tests/          testes automatizados (filtro × OpenCV, gating, trilha, detector, estabilização, pistas, campo)
+  main.py           pipeline completo (arquivo ou câmera)
+  video.py          leitura de vídeo/câmera e redimensionamento
+  stabilize.py      homografia quadro -> referência (Shi-Tomasi + Lucas-Kanade + RANSAC, correção por ORB)
+  detector.py       detector da bola: grama, borda do campo, branco em vários limiares, morfologia, forma
+  motion_cue.py     movimento de cada candidata com a câmera compensada
+  lss.py            auto-similaridade local (Shechtman & Irani, 2007)
+  scoring.py        score das candidatas (classificador linear: SVM ou regressão logística)
+  kalman.py         filtro de Kalman (predição e correção em NumPy) e modelo de velocidade constante
+  gating.py         região de busca: Mahalanobis, limiar χ², elipse
+  tracker.py        trilha: busca, tentativa, rastreando, no escuro, perda; manobra; desordem estática
+  viz.py            sobreposições nas cores da aula
+  field.py          pose da câmera por marcos, homografia do chão, jacobiano (filtro em metros)
+  minimap.py        campo virtual com a bola, o rastro e a velocidade
+  evaluation.py     comparação com as marcações (raio de 10 px)
+  synthetic.py      sequências sintéticas para testar o filtro sem vídeo
+  blob_detector.py  LoG e SimpleBlobDetector, só para comparação
+  motion.py         movimento global da câmera (diagnóstico)
+tools/              marcação manual, análise do detector, estabilização, calibração do campo
+experiments/        E1–E3 e os demais experimentos (tabela acima)
+tests/              testes automatizados (filtro × OpenCV, gating, trilha, detector, estabilização, campo, experimentos)
 data/
-  annotations/  verdade de campo (campo_lateral.csv completo; centro pendente)
-  calib/        marcos (<vídeo>_landmarks.json) e calibração do campo (<vídeo>_field.json)
-  models/       modelos do score combinado (ball_scorer_<vídeo>.json)
-experiments/
-  sweep_tracker.py        varredura de σa × gating contra a verdade de campo
-  candidate_features.py   detectores e pistas dos candidatos; gera o modelo do score
-  replay_tracker.py       trilha repetida sobre candidatos em cache (base dos experimentos)
-  track_diagnostics.py    régua de diagnóstico de uma trilha (saltos, associação, escuro)
-  e1_raw_vs_filtered.py   E1: trajetória bruta do detector × filtrada
-  e2_sigma_a.py           E2: três σa (teimoso / intermediário / nervoso) e manobra
-  e3_occlusion.py         E3: oclusão simulada de 10–30 quadros e oclusões naturais
+  annotations/      marcações manuais: campo_lateral e lateral_c completos; campo_centro (primeira fase)
+  calib/            marcos e calibração do campo
+  models/           modelos do score (ball_scorer_campo_lateral.json = SVM; ..._logistica.json; ..._campo_centro.json, antigo)
+report/             relatório em LaTeX (modelo SBC), figuras e o script que as gera
+reports/            registro das decisões técnicas (001–047)
 ```

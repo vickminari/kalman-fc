@@ -6,3 +6,11 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .DS_Store
+
+# compilação do relatório (LaTeX)
+report/*.aux
+report/*.log
+report/*.bbl
+report/*.blg
+report/*.out
+report/build.log
