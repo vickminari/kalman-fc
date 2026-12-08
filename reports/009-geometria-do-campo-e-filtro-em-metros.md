@@ -121,3 +121,89 @@ Comando: `python -m src.main videos/<v>.MOV --scorer data/models/ball_scorer_<v>
 - **Os marcos foram medidos por inspeção ampliada,** com erro estimado de ±2–4 px. Uma ferramenta interativa para a dupla refinar os marcos ainda não existe (próximo passo).
 - **A calibração vale para o quadro 0.** O `main.py` estabiliza desde o quadro 0 mesmo com `--start > 0`.
 - **Prior de tamanho do score:** o campo agora permite calcular o tamanho esperado da bola pela geometria (`FieldModel.expected_diameter_px`), o caminho para tornar o score combinado independente do vídeo. Ainda não usado.
+
+## Revisão (08/12): calibração do `lateral_c`
+
+**Contexto.** O `lateral_c` não tinha `data/calib/lateral_c_field.json`, então rodava sem minimapa nem F2. Reusar a calibração do `campo_lateral` não serve: a câmera mudou de lugar e as traves projetadas ficam ~90 px fora. Para a dupla marcar os pontos foi criada a ferramenta `tools/mark_landmarks.py` (clique no quadro 0, lupa, calibração e resíduos na hora com a tecla `c`). Isso fecha a Tarefa 6 do `plano_limpeza_kalman.md`.
+
+**Marcos (Gabriel, 08/12).** As 4 marcações das traves são as mesmas do `campo_lateral`. Na parede lateral (X = 0) foram marcados 5 pontos no pé dos pilares: as duas bordas de um pilar, as duas bordas do seguinte e a borda esquerda do terceiro.
+
+**Decisão.** Usar a calibração com o Y dos pontos da parede livre, que é a mesma configuração do `campo_lateral`. Ela foi gravada em `data/calib/lateral_c_field.json`.
+
+| Variante | rms (px) | f (px) | h (m) | Câmera (X, Y, Z) m |
+|---|---|---|---|---|
+| **Y da parede livre (adotada)** | **1,80** | 1613 | 2,21 | (12,66; 4,06; 1,16) |
+| Livre, prior h = 2,09 ± 0,05 | 1,98 | 1615 | 2,14 | (12,54; 3,76; 1,09) |
+| Medidas dos pilares (0,3 m e 2,5 m) | 4,76 | 1678 | 1,90 | (12,22; 2,94; 0,87) |
+| Medidas, sem o ponto 1 | 3,91 | 1683 | 1,95 | (12,34; 3,14; 0,90) |
+| Medidas, sem o ponto 1, X da parede livre | 3,64 | 1626 | 2,00 | (12,30; 3,22; 0,95) |
+
+**As medidas dos pilares não fecham com as traves.** Pela medida da dupla, cada pilar tem 0,30 m de largura e o vão livre entre dois pilares mede 2,50 m. A calibração livre, cuja escala vem das traves (5 m e 3 m), põe os pontos em Y = −0,30 / 0,14 / 2,91 / 3,25 / 5,84 m:
+
+- larguras dos pilares: 0,45 e 0,34 m;
+- vãos: 2,77 e 2,59 m, cerca de 7% a mais que a medida.
+
+Impor as medidas dobra o rms, puxa a altura da câmera para 0,9 m (no `campo_lateral` era 1,2 m) e espalha erro de 4–6 px nas traves. A parede cai sobre a borda da grama na sobreposição em todas as variantes.
+
+**Causas possíveis, não resolvidas:**
+
+- o ponto 1 está ~10 px à esquerda da borda do pilar, que no pé fica escondida pelo rodapé;
+- o vão pode ter sido medido de centro a centro de pilar, ou pode ser arredondado;
+- a distância de 5 m do escanteio à trave pode não ser exata.
+
+As medidas ficam como **checagem**, não como restrição.
+
+**Evidência.**
+
+- Sobreposição em `outputs/lateral_c/field_overlay.jpg`: a linha do gol passa pelas bases das traves, e a parede cai na borda da grama.
+- Variantes: script de investigação no scratchpad. A calibração adotada vem de `python -m tools.calibrate_field videos/lateral_c.MOV`.
+
+**F1 × F2 no `lateral_c`** (vídeo todo, macOS, SVM):
+
+| Filtro | Na bola | Aceitas com a bola invisível | Erro da predição no escuro (média / mediana) |
+|---|---|---|---|
+| F1 (px) | 71,2% | 67 | 65 / 18 px |
+| F2 (m) | 69,7% | 73 | 137 / 26 px |
+
+Comando: `python -m src.main videos/lateral_c.MOV --scorer data/models/ball_scorer_campo_lateral.json --metric --save-video --tag lateral_c_F2`. O pipeline rodou a 89,6 fps (`wall_fps`, com minimapa).
+
+**Consequências.**
+
+- O `lateral_c` ganha minimapa e F2.
+- O F2 fica 1,5 ponto abaixo do F1, e a predição no escuro erra mais: velocidade em m/s extrapolada no fundo do campo vira muitos px. O F1 continua sendo o padrão do relatório; o F2 entra como E6 e para a velocidade em km/h.
+- `h` = 2,21 m, contra 2,09 m no `campo_lateral` (o mesmo gol). Isso dá uma ideia da incerteza da calibração, cerca de 10 cm.
+
+### Atualização (08/12): medidas dos pilares incorporadas
+
+O Gabriel remarcou as traves e mediu a distância do canto (Y = 0) ao início do pilar 2: **2,7–2,8 m**.
+
+**O conflito anterior vinha de dois erros:**
+- **Ponto 1 mal clicado.** Pelo zoom, a quina esquerda do pilar 1 fica em x ≈ 868. Os cliques estavam em 858 e depois em 891.
+- **Primeiro vão.** Os 2,50 m valem entre o pilar 2 e o 3. O primeiro vão, do pilar 1 ao 2, é maior.
+
+Com o ponto 1 em x = 868, a calibração livre dá larguras de 0,30 e 0,34 m e vão de 2,54 m entre o pilar 2 e o 3, conferindo com as medidas.
+
+**Adotado** (`data/calib/lateral_c_landmarks.json`):
+- pontos 3, 4 e 5 com Y fixo em 2,75 / 3,05 / 5,55 m;
+- pilar 1 (pontos 1–2) com Y livre.
+
+| Início do pilar 2 (Y) | rms (px) | f (px) | h (m) | Câmera (X, Y, Z) m | Largura do pilar 1 (resultado do ajuste) |
+|---|---|---|---|---|---|
+| 2,70 | 2,41 | 1754 | 2,15 | (13,04; 4,21; 1,18) | 0,30 m |
+| **2,75 (adotado)** | **2,44** | **1731** | **2,13** | **(12,92; 4,03; 1,14)** | **0,30 m** |
+| 2,80 | 2,53 | 1709 | 2,10 | (12,80; 3,85; 1,11) | 0,30 m |
+
+**Checagens independentes:**
+- f e h ficam perto do `campo_lateral` (1743 px e 2,09 m), que é o mesmo celular e o mesmo gol.
+- O pilar 1, sem medida imposta, sai com 0,30 m. Ele fica entre Y = −0,24 e 0,06, sobre o canto.
+
+O maior resíduo restante é o da trave longe: 4,7 px na base e 4,2 px no topo.
+
+**F2 no `lateral_c` com esta calibração:**
+- 70,0% na bola (antes 69,7%; no F1, 71,2%);
+- 72 medições aceitas com a bola invisível;
+- erro da predição no escuro: mediana de 24 px, média de 261 px. A média é puxada por poucos episódios longos;
+- velocidade: mediana de 5,1 km/h, p95 de 29,3 km/h;
+- 93 fps.
+
+Comando: `python -m src.main videos/lateral_c.MOV --scorer data/models/ball_scorer_campo_lateral.json --metric --save-video --tag lateral_c_F2_medidas`.

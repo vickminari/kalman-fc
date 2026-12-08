@@ -58,6 +58,18 @@ def draw_overlay(img: np.ndarray, calib, lm: LandmarkSet, depth: float = 15.0) -
     return out
 
 
+def calibrate_with_options(lm: LandmarkSet, opts: dict):
+    """Calibra com as opções do bloco "calibration" do arquivo de marcos (ver acima).
+
+    Também usada por tools.mark_landmarks, para calibrar enquanto se marca.
+    """
+    K = iphone15_video_K(*lm.image_size)
+    if "f" in opts:
+        K[0, 0] = K[1, 1] = float(opts["f"])
+    priors = {k: tuple(v) for k, v in opts.get("priors", {}).items()}
+    return calibrate(lm, K, fit_f=bool(opts.get("fit_f", False)), priors=priors)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("video")
@@ -68,11 +80,7 @@ def main() -> None:
     lm_path = Path(args.landmarks) if args.landmarks else Path("data/calib") / f"{stem}_landmarks.json"
     lm = LandmarkSet.load(lm_path)
     opts = json.loads(lm_path.read_text(encoding="utf-8")).get("calibration", {})
-    K = iphone15_video_K(*lm.image_size)
-    if "f" in opts:
-        K[0, 0] = K[1, 1] = float(opts["f"])
-    priors = {k: tuple(v) for k, v in opts.get("priors", {}).items()}
-    calib = calibrate(lm, K, fit_f=bool(opts.get("fit_f", False)), priors=priors)
+    calib = calibrate_with_options(lm, opts)
 
     out_json = Path("data/calib") / f"{stem}_field.json"
     calib.save(out_json)

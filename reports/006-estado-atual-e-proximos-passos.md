@@ -201,7 +201,7 @@ Mesmo código e mesmos padrões da tabela de 07/12, medidos num só computador (
 | F2 (CL): estimativa na bola (todo) | 82,0% | — |
 | Ponta a ponta, 640 / 853 px (paralelo, 048) | 41,8 / 36,9 quadros/s (sequencial: 31,0 / 27,5) | — |
 
-A suíte do `main` tem **82 testes** (os 118 citados acima incluem os do branch `experimentos`, que a dupla deixou de lado em 08/12). Oclusão proposital: com `max_dark` 30 a mesma trilha atravessa os 28 quadros e retoma a correção na volta da bola; o padrão continua 20.
+A suíte do `main` tem **82 testes** (89 depois da ferramenta de marcos, 08/12) (os 118 citados acima incluem os do branch `experimentos`, que a dupla deixou de lado em 08/12). Oclusão proposital: com `max_dark` 30 a mesma trilha atravessa os 28 quadros e retoma a correção na volta da bola; o padrão continua 20.
 
 **Entregáveis (08/12):** relatório em `report/relatorio.tex` (6 páginas, modelo SBC; PDF gerado por `pdflatex` + `bibtex`). README final reescrito em 08/12. Falta o vídeo de 1–3 min.
 
@@ -261,3 +261,5 @@ Comparação do enunciado (`2026.02-Trab.Final.pdf`) com o que existe. Pesos da 
 - Nenhuma obrigatória.
 - **Opcionais:**
   - distância da linha do gol ao muro do fundo e altura do travessão, para firmar a calibração do centro;
+
+**Calibração do `lateral_c` (08/12, revisão do [009](009-geometria-do-campo-e-filtro-em-metros.md)).** Os marcos foram feitos com `tools/mark_landmarks.py`, mais as medidas dos pilares da parede: 0,30 m de largura, 2,50 m de vão entre o pilar 2 e o 3, e 2,75 m do canto ao pilar 2. Resultado: rms 2,44 px, f 1731 px, h 2,13 m e câmera a 1,14 m de altura, coerente com o `campo_lateral`. O `lateral_c` ganha minimapa e F2 (70,0% na bola, contra 71,2% no F1).

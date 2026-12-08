@@ -1,0 +1,124 @@
+{
+ "video": "lateral_c",
+ "frame": 0,
+ "image_size": [
+  1920,
+  1080
+ ],
+ "notes": "Marcos do quadro 0 (tools.mark_landmarks, Gabriel, 08/12). Pilares da parede lateral (X=0): 0,30 m de largura, vao de 2,50 m entre o pilar 2 e o 3; do canto (Y=0) ao inicio do pilar 2 = 2,7-2,8 m (usado 2,75). Pilar 1 (pontos 1-2) com Y livre: fica sobre o canto. Ponto 1 ajustado para a quina esquerda do pilar (x=868) por zoom.",
+ "calibration": {
+  "fit_f": true,
+  "f_source": "estimado na própria cena (a K das fotos, f=1477, não transfere para o vídeo)"
+ },
+ "points": [
+  {
+   "name": "trave_perto_base",
+   "xy": [
+    203.0,
+    624.0
+   ],
+   "world": [
+    8.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "trave_longe_base",
+   "xy": [
+    607.5,
+    501.9
+   ],
+   "world": [
+    5.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "trave_longe_topo",
+   "xy": [
+    574.6,
+    71.3
+   ],
+   "world": [
+    5.0,
+    0.0,
+    "h"
+   ]
+  },
+  {
+   "name": "trave_perto_eixo_alto",
+   "xy": [
+    145.4,
+    4.1
+   ],
+   "world": [
+    8.0,
+    0.0,
+    null
+   ]
+  },
+  {
+   "name": "parede_lateral_base_1",
+   "xy": [
+    868.0,
+    415.5
+   ],
+   "world": [
+    0.0,
+    null,
+    0.0
+   ]
+  },
+  {
+   "name": "parede_lateral_base_2",
+   "xy": [
+    903.8,
+    415.5
+   ],
+   "world": [
+    0.0,
+    null,
+    0.0
+   ]
+  },
+  {
+   "name": "parede_lateral_base_3",
+   "xy": [
+    1246.6,
+    416.9
+   ],
+   "world": [
+    0.0,
+    2.75,
+    0.0
+   ]
+  },
+  {
+   "name": "parede_lateral_base_4",
+   "xy": [
+    1291.9,
+    416.9
+   ],
+   "world": [
+    0.0,
+    3.05,
+    0.0
+   ]
+  },
+  {
+   "name": "parede_lateral_base_5",
+   "xy": [
+    1653.9,
+    416.9
+   ],
+   "world": [
+    0.0,
+    5.55,
+    0.0
+   ]
+  }
+ ],
+ "pending_points": []
+}

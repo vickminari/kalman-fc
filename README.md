@@ -57,7 +57,7 @@ Python 3.10 ou mais novo (testado com 3.12).
 python -m venv .venv
 .venv\Scripts\activate          # Windows (no Linux/macOS: source .venv/bin/activate)
 pip install -r requirements.txt
-python -m pytest -q             # 82 testes
+python -m pytest -q             # 89 testes
 ```
 
 O `requirements.txt` fixa o **OpenCV 5.0.0**, a versão usada nos resultados. O OpenCV 5.1 muda um pouco a estabilização e os números ([report 018](reports/018-reproducao-no-macos.md)).
@@ -171,6 +171,7 @@ cd report && pdflatex relatorio && bibtex relatorio && pdflatex relatorio && pdf
 | `python -m tools.annotate videos/<vídeo>.MOV --every 5` | Marcação manual da bola. Clique esquerdo: bola; clique direito: bola invisível; `x`: centro ambíguo; `n`: próximo quadro sem marcação; `ESC`: salva e sai. Lista de teclas no topo de [`tools/annotate.py`](tools/annotate.py). Salva em `data/annotations/<vídeo>.csv`, em px do vídeo original |
 | `python -m tools.analyze_video videos/<vídeo>.MOV --save-video` | Só o detector: candidatas por quadro, máscaras intermediárias (`debug_grid.jpg`) e, com marcação, o recall |
 | `python -m tools.stabilize_video videos/<vídeo>.MOV --save-video` | Só a estabilização: homografias, mosaico e vídeo estabilizado para conferência |
+| `python -m tools.mark_landmarks videos/<vídeo>.MOV` | Marcação interativa dos marcos do campo no quadro 0 (traves, pé dos pilares da parede), com lupa. A tecla `c` calibra na hora e mostra o erro de cada ponto. Salva em `data/calib/<vídeo>_landmarks.json` a cada clique |
 | `python -m tools.calibrate_field videos/campo_lateral.MOV` | Pose da câmera a partir das traves e paredes (`data/calib/<vídeo>_landmarks.json`), com a K do iPhone 15. Gera `data/calib/<vídeo>_field.json` e `field_overlay.jpg` para conferência |
 
 ## Outros experimentos
