@@ -100,3 +100,30 @@ Média de duas execuções de 60 s (`campo_lateral`, quadros 0–1799), sem grav
 - **O vídeo de entrega** deve usar o trecho `outputs/oclusao_real/tracked.mp4` (1:40–1:58 do `campo_lateral`, `max_dark` 30) para a oclusão. Mostrar também o `_d20` é opcional e serve para comparar.
 - **README final (08/12):** reescrito com os entregáveis, os resultados desta tabela, a tabela "requisito do enunciado → código → evidência", a correspondência entre os nomes do celular e os do projeto, e os comandos de E1–E3, da oclusão proposital e do relatório (todos executados nesta máquina). O `requirements.txt` passou a fixar `opencv-python==5.0.0.93`, a versão destes resultados ([018](018-reproducao-no-macos.md): o 5.1 muda a estabilização).
 - **Pendente da dupla:** confirmar a divisão de tarefas escrita no relatório e decidir se o score fica no SVM ou volta à logística ([046](046-svm-linear-no-score-combinado.md)); os dois são permitidos pelo enunciado.
+
+## Revisão (08/12): a diferença entre as máquinas vem da decodificação
+
+**Teste no macOS.** O mesmo código e o mesmo `.MOV` foram rodados com dois decodificadores do OpenCV: o FFmpeg, que é o padrão no macOS (`getBackendName()` = FFMPEG nos dois vídeos), e o AVFoundation do sistema, forçado com `OPENCV_VIDEOIO_PRIORITY_AVFOUNDATION=10000`.
+
+Comando: `OPENCV_VIDEOIO_PRIORITY_AVFOUNDATION=10000 python -m src.main videos/<v>.MOV --scorer data/models/ball_scorer_campo_lateral.json --no-field --tag dec_avf_<v>`.
+
+| | Na bola (FFmpeg, Mac) | Na bola (AVFoundation, Mac) | Na bola (Windows, acima) | Medição na bola (FFmpeg → AVF) |
+|---|---|---|---|---|
+| `campo_lateral` | 81,2% | 80,2% | 81,5% | 73,9 → 73,3% |
+| `lateral_c` | 71,2% | **66,5%** | **66,6%** | 58,1 → 53,3% |
+
+Trocar só o decodificador reproduz a diferença do Windows: −4,7 pontos no `lateral_c` e −1 no `campo_lateral`.
+
+**O que muda nos pixels.** A diferença é sistemática: outra conversão de YUV para RGB.
+- Diferença média de B, G e R entre os decodificadores: −1, −2 e +1 níveis.
+- Diferença média de V: cerca de −4 níveis nos tons médios e +1 nos claros.
+- O padrão é o mesmo nos dois vídeos. No `lateral_c`, 15% dos pixels mudam mais de 5 níveis; no `campo_lateral`, 6,5%.
+
+**Por que o `lateral_c` sente mais.** A perda está no detector: a medição na bola cai 4,8 pontos no `lateral_c` e 0,6 no `campo_lateral`. O `lateral_c` foi gravado à noite, com luz artificial, e a bola fica mais perto dos limiares de branco, muitas vezes partida pela sombra (042). Poucos níveis de V mudam quais pedaços passam, e uma troca de alvo puxa a trilha inteira. É o mesmo mecanismo do 042: o teto do `lateral_c` é a segmentação.
+
+**Correção do texto acima.** O macOS não usa o AVFoundation por padrão; usa o FFmpeg, como provavelmente o Windows. Que o Windows decodifique como o AVFoundation (talvez pelo MSMF, o decodificador do sistema) é **hipótese**. Para confirmar, comparar no Windows `cv2.VideoCapture("videos/lateral_c.MOV").getBackendName()` e o hash do quadro 0 com os do Mac.
+
+**Consequências.**
+- A diferença entre máquinas não é bug nem não determinismo. Cada máquina é determinística: o paralelo e o sequencial dão o mesmo resultado (048).
+- O `lateral_c` é sensível à conversão de cor da entrada. Isso entra como limitação: limiares de branco fixos dependem da cadeia de captura e decodificação.
+- O relatório continua com os números do Windows (decisão acima). A variação de ~5 pontos entre decodificadores dá a medida da incerteza do `lateral_c`.
