@@ -7,8 +7,8 @@ Trabalho final de Visão Computacional (UFPI, 2026.2, Prof. Kelson Aires). Dupla
 | Entregável | Onde está |
 |---|---|
 | Relatório (PDF, 6 páginas) | [`report/relatorio.pdf`](report/relatorio.pdf) (fonte LaTeX em [`report/`](report/)) |
-| Vídeo de demonstração (1–3 min) | *link a adicionar* |
-| Vídeos gravados pela dupla | [Google Drive](https://drive.google.com/drive/folders/1hXzP4CNUjGQO7pOYsEOfk_iwmfEEQVic?usp=sharing) |
+| Vídeo de demonstração (1:32) | [Google Drive](https://drive.google.com/drive/folders/1hXzP4CNUjGQO7pOYsEOfk_iwmfEEQVic?usp=sharing), na raiz da pasta: `kalman_fc_demo_h264.mp4` (H.264, toca em qualquer player) e `kalman_fc_demo.mp4` (MPEG-4, como sai do script) |
+| Vídeos gravados pela dupla | [Google Drive](https://drive.google.com/drive/folders/1hXzP4CNUjGQO7pOYsEOfk_iwmfEEQVic?usp=sharing), pasta `videos_gravados` |
 | Marcações manuais (verdade de campo) | [`data/annotations/`](data/annotations/) |
 | Registro das decisões técnicas, com os números e os comandos | [`reports/`](reports/README.md) |
 
@@ -66,7 +66,7 @@ No Windows, se aparecer `UnicodeEncodeError` (por exemplo, no `--help`, que tem 
 
 ## Vídeos
 
-Os vídeos não vão para o git, porque são grandes. Baixe-os do [Google Drive](https://drive.google.com/drive/folders/1hXzP4CNUjGQO7pOYsEOfk_iwmfEEQVic?usp=sharing) para a pasta `videos/`. O código encontra as marcações e a calibração do campo pelo nome do arquivo, então **renomeie os dois vídeos novos**, que estão no Drive com o nome do celular:
+Os vídeos não vão para o git, porque são grandes. Baixe-os da pasta `videos_gravados` do [Google Drive](https://drive.google.com/drive/folders/1hXzP4CNUjGQO7pOYsEOfk_iwmfEEQVic?usp=sharing) para a pasta `videos/`. O código encontra as marcações e a calibração do campo pelo nome do arquivo, então **renomeie os dois vídeos novos**, que estão no Drive com o nome do celular:
 
 | No Drive | Salvar em `videos/` como | Conteúdo | Uso |
 |---|---|---|---|
