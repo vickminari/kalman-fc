@@ -281,7 +281,7 @@ def segments() -> Iterator[np.ndarray]:
                      ("Estimativa na bola: 81,5% e 66,6% dos quadros (medição: 74,9% e 54,8%)", 25, False),
                      ("Cobertura de 95% dos quadros e tremor 22% menor que o da medição", 25, False),
                      ("Filtro implementado pela dupla, igual ao cv2.KalmanFilter a 10⁻⁹", 25, False),
-                     ("30 quadros/s de ponta a ponta (640×360) num processador sem GPU", 25, False)], 7.0)
+                     ("42 quadros/s de ponta a ponta (640×360) num processador sem GPU", 25, False)], 7.0)
     yield from card([("Código, vídeos, marcações e relatório", 28, False),
                      ("github.com/vickminari/kalman-fc", 32, True)], 3.5)
 
