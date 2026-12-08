@@ -68,12 +68,13 @@ As medidas em pixels são na **resolução de processamento** (640 px de largura
 | [044](044-eigenbolas-pca-e-svm.md) | Eigenbolas (PCA/DFFS) e SVM linear para separar bola × falsos: não superam o score atual de forma relevante (±2–4 pontos); o teto continua sendo a geração | 06/12/2026 |
 | [045](045-varios-limiares-de-branco.md) | Vários limiares de branco (fica a mancha mais redonda): geração 69 → 81% (CL) e 67 → 78% (LC); trilha CL 79,4 → 81,7 e LC 64,5 → 70,6 | 06/12/2026 |
 | [046](046-svm-linear-no-score-combinado.md) | SVM linear no lugar da logística no score: AUC um pouco maior, mas 3× mais falsos com a mesma recall; no pipeline empata (81,2 × 81,7 CL; 71,2 × 70,6 LC) aceitando 2–4× mais medições erradas. O Kalman não recusa os pés (estão dentro da porta). **Adotado em 07/12** por ser técnica da disciplina | 07/12/2026 |
+| [047](047-revisao-windows-oclusao-real-e-relatorio.md) | Revisão no Windows: E1–E3 refeitos numa só máquina (CL 81,5%, LC 66,6% na bola); `max_dark` fica 20, e a oclusão proposital (28 quadros) é mostrada com 30, quando a mesma trilha retoma a correção; desempenho 30,5 / 24,4 quadros/s de ponta a ponta (640 / 853 px); relatório em `report/` | 08/12/2026 |
 
 ## Decisões de planejamento (fora do código)
 
 Registradas no plano de trabalho (`atividadeFinal/plano_de_trabalho.md`, fora do repositório):
 
-- **Prazo:** entrega no SIGAA em 01/12/2026.
+- **Prazo:** entrega no SIGAA em 01/12/2026, adiada para **10/12/2026**.
 - **Base de dados (22/11):** os vídeos de teste viram a base do trabalho; a gravação definitiva fica adiada ([008](008-videos-de-teste-como-base.md)).
 - **Enquadramento:** só metade do campo (meio-campo → gol), porque não foi possível enquadrar o campo inteiro. Posição preferencial na lateral, alternativa no meio-campo olhando o gol; os dois cenários foram gravados nos vídeos de teste.
 - **Escopo:**

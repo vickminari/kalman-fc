@@ -186,6 +186,25 @@ A dupla adotou o SVM linear no lugar da logística no score (técnica da discipl
 
 Custo conhecido: o dobro (CL) a 4× (LC) de medições aceitas com a bola invisível, e o E3 5–10 pontos pior. O Kalman não recusa esses falsos porque estão dentro da porta (046). 118 testes.
 
+### Referência do relatório (08/12, Windows, [047](047-revisao-windows-oclusao-real-e-relatorio.md))
+
+Mesmo código e mesmos padrões da tabela de 07/12, medidos num só computador (Windows, i5-11400F, OpenCV 5.0). **São estes os números do relatório.** O `lateral_c` fica 4,6 pontos abaixo do macOS (provável diferença na decodificação do HEVC).
+
+| | `campo_lateral` | `lateral_c` |
+|---|---:|---:|
+| Estimativa na bola (todo / teste) | **81,5 / 73,9%** | **66,6 / 66,0%** |
+| Medição na bola (todo) | 74,9% | 54,8% |
+| Cobertura da estimativa | 95,5% | 94,9% |
+| Aceitas com a bola invisível | 88 / 1520 | 68 / 511 |
+| Tremor medição → estimativa | 0,91 → 0,72 px | 1,05 → 0,81 px |
+| E3, N = 10 / 20 / 30, recuperados ≤ 10 px (`max_dark` 20) | 59 / 46 / 36% | 66 / 40 / 27% |
+| F2 (CL): estimativa na bola (todo) | 82,0% | — |
+| Ponta a ponta, 640 / 853 px | 30,5 / 24,4 quadros/s | — |
+
+A suíte do `main` tem **82 testes** (os 118 citados acima incluem os do branch `experimentos`, que a dupla deixou de lado em 08/12). Oclusão proposital: com `max_dark` 30 a mesma trilha atravessa os 28 quadros e retoma a correção na volta da bola; o padrão continua 20.
+
+**Entregáveis (08/12):** relatório em `report/relatorio.tex` (6 páginas, modelo SBC; PDF gerado por `pdflatex` + `bibtex`). README final reescrito em 08/12. Falta o vídeo de 1–3 min.
+
 ## Próximos passos: obrigatórios × opcionais (23/11)
 
 Comparação do enunciado (`2026.02-Trab.Final.pdf`) com o que existe. Pesos da nota: filtro 30%, integração e falhas de detecção 20%, **experimentos e análise quantitativa 30%**, clareza do relatório, do vídeo e do código 20%. Cronograma: resultados fechados em 27/11, code freeze em 30/11, entrega em 01/12.

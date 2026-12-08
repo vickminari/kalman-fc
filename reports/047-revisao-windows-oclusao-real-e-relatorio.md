@@ -1,0 +1,102 @@
+# 047 — Revisão no Windows: E1–E3 refeitos, `max_dark` na oclusão proposital, desempenho e relatório
+
+**Data:** 08/12/2026
+
+## Contexto
+
+Revisão do estado do trabalho antes da entrega (prazo: **10/12/2026**), com o `main` em `fc27c85` (detector com vários limiares, `cool` com balanço de branco e score por SVM, [046](046-svm-linear-no-score-combinado.md)). Os números de 016, 014 e 017 (revisões de 06–07/12) foram medidos num macOS. O relatório precisa de números de uma só máquina e de uma decisão sobre a oclusão proposital, que até aqui perdia a trilha.
+
+Os vídeos novos chegaram com os nomes do celular. `IMG_1521.MOV` é byte a byte o `campo_lateral.MOV`; `IMG_1671.MOV` é o `lateral_b`; `IMG_1672.MOV` é o `lateral_c` ([001](001-videos-e-resolucao.md)). Em `videos/` foram criados *hard links* com os nomes do projeto (`lateral_b.MOV`, `lateral_c.MOV`), sem cópia.
+
+## Decisões
+
+1. **`max_dark` continua 20 como padrão; a oclusão proposital é mostrada com 30**, lado a lado com 20, no relatório e no vídeo.
+2. **Os números do relatório são todos desta máquina** (Windows 11, Intel Core i5-11400F, OpenCV 5.0, NumPy 2.5), com os padrões do `main`.
+3. **O branch `experimentos` fica de lado** (decisão da dupla, 08/12): nada dele entra no pipeline nem no relatório.
+4. **Relatório** em `report/` (LaTeX, modelo da SBC), 6 páginas. As figuras que não saem prontas dos experimentos são geradas por `report/figuras.py`.
+
+## Evidência
+
+### Oclusão proposital (`campo_lateral`, quadros 3375–3402)
+
+A marcação tem a bola invisível em 28 quadros seguidos (3375–3402), 25 deles totalmente encoberta.
+
+```bash
+python -m src.main videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --no-field --start 100 --end 118 --max-dark 30 --save-video --tag oclusao_real
+python -m src.main videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --no-field --start 100 --end 118 --max-dark 20 --save-video --tag oclusao_real_d20
+```
+
+| | `max_dark` = 20 | `max_dark` = 30 |
+|---|---|---|
+| Última medição antes | 3374 | 3374 |
+| Trilha | perdida em 3395 (BUSCANDO) | mantida (NO_ESCURO 1 → 28) |
+| Volta da medição | 3403 como TENTATIVA, confirmada em 3405 | **3403, correção na mesma trilha** |
+| Predição × marcação em 3403 | — | 9,0 px (11,3 px da medição) |
+
+### `max_dark` no vídeo inteiro (replay, F1)
+
+`python -m experiments.replay_tracker videos/<v>.MOV --scorer data/models/ball_scorer_campo_lateral.json --max-dark 15 20 25 30 45`
+
+| `max_dark` | 15 | **20** | 25 | 30 | 45 |
+|---|---:|---:|---:|---:|---:|
+| CL: na bola, todo / teste (%) | 82,0 / 75,1 | **81,5 / 73,9** | 81,2 / 73,7 | 80,8 / 73,2 | 80,3 / 71,3 |
+| CL: saltos > 20 px | 54 | **55** | 29 | 33 | 29 |
+| CL: escuro de 10–30 q. recuperado | 3 | **6** | 6 | 8 | 7 |
+| LC: na bola, todo / teste (%) | 69,1 / 71,3 | **66,6 / 66,0** | 64,9 / 65,5 | 63,0 / 67,2 | 63,0 / 65,0 |
+| LC: saltos > 20 px | 122 | **138** | 165 | 180 | 172 |
+| LC: aceitas com a bola invisível | 75 | **68** | 61 | 55 | 40 |
+
+F2 no CL (`--metric --max-dark 20 30`): 82,0 → 80,7% na bola, saltos 86 → 174.
+
+**Leitura.** No `campo_lateral`, 30 custa 0,7 ponto e reduz os saltos (55 → 33). No `lateral_c`, custa 3,6 pontos e aumenta os saltos (138 → 180): a predição longa, numa bola que muda de direção a cada toque, encontra pés. Por isso não há base para trocar o padrão. O valor 15 é melhor no `lateral_c`, mas perde as oclusões de 10–30 quadros (E3); fica registrado, sem mudança.
+
+### E1–E3 refeitos nesta máquina (vídeo todo; teste entre parênteses)
+
+```bash
+python -m experiments.e1_raw_vs_filtered videos/<v>.MOV --scorer data/models/ball_scorer_campo_lateral.json [--metric]
+python -m experiments.e2_sigma_a videos/<v>.MOV --scorer data/models/ball_scorer_campo_lateral.json --sigma-a 300 1000 4000 --adaptive 2000:3:8
+python -m experiments.e3_occlusion videos/<v>.MOV --scorer data/models/ball_scorer_campo_lateral.json --max-dark 20 30
+```
+
+| | `campo_lateral` | `lateral_c` | macOS (006, 07/12) |
+|---|---|---|---|
+| E1: na bola, detector → medição → estimativa | 76,0 → 74,9 → **81,5 (73,9)** | 63,0 → 54,8 → **66,6 (66,0)** | CL 81,2; LC 71,2 |
+| E1: cobertura da estimativa | 95,5% | 94,9% | 94,1 / 94,7% |
+| E1: tremor medição → estimativa | 0,91 → 0,72 px | 1,05 → 0,81 px | 0,97 → 0,77 / 1,04 → 0,83 |
+| E1: aceitas com a bola invisível | 88 / 1520 | 68 / 511 | 114 / 67 |
+| E1 F2 (CL): na bola | 82,0% | — | 81,0% |
+| E2: na bola, 300 / 1000 / 4000 / adaptativo | 67,3 / 80,9 / 79,2 / **81,5** | 50,9 / 59,4 / **69,7** / 66,6 | |
+| E3 (bola apagada), recuperados ≤ 10 px, N = 10 / 20 / 30 (`max_dark` 20) | 59 / 46 / 36% | 66 / 40 / 27% | |
+| E3, N = 30 com `max_dark` 30: trilha mantida / recuperados | 100% / 41% | 100% / 28% | |
+| E3: erro da predição pura em k = 5 / 10 / 20 / 30 | 4,6 / 7,8 / 17,7 / 36,2 px | 6,5 / 13,6 / 40,3 / 64,0 px | |
+
+O `campo_lateral` reproduz o macOS (±0,5 ponto). O `lateral_c` fica 4,6 pontos abaixo (66,6 × 71,2%), com o mesmo código, os mesmos modelos e o OpenCV 5.0. A causa provável é a decodificação do HEVC (FFmpeg no Windows × AVFoundation no macOS), que muda os pixels de entrada; não foi verificada. **No `lateral_c`, o nervoso (σa = 4000) volta a ser o melhor nesta máquina** (69,7 × 66,6%), como era com a logística (revisão de 06/12 do [014](014-e2-sigma-a-e-ruido-de-processo-adaptativo.md)).
+
+### Desempenho (E9)
+
+Média de duas execuções de 60 s (`campo_lateral`, quadros 0–1799), sem gravar vídeo. Script de medição no scratchpad da sessão: chama `src.main` com `--no-field --end 60 --width <w>` e desconta o custo fixo de uma execução com `--end 0.2`.
+
+| Entrada | Largura | Ponta a ponta | Processamento (`pipeline_fps`) |
+|---|---:|---:|---:|
+| Original 1080p HEVC | 640 | **30,5** | 34,1 |
+| Original 1080p HEVC | 853 | **24,4** | 27,5 |
+| Cópia já reduzida (MPEG-4, 640×360) | 640 | 35,0 | 35,3 |
+| Cópia já reduzida (MPEG-4, 853×480) | 853 | 28,2 | 28,5 |
+
+- A decodificação do HEVC 1080p sozinha roda a 232 quadros/s (~4 ms por quadro). **A qualidade do vídeo pesa pouco**: o tempo está no processamento, que é feito sempre na resolução reduzida.
+- Perfil (`python -m cProfile -s cumtime -m src.main ... --end 20`), por quadro: detector ~18 ms (os 4 limiares de branco ~7 ms, balanço de branco ~4 ms), score ~8 ms (quase tudo LSS), estabilização ~6 ms, **Kalman, gating e trilha 0,3 ms**.
+- Uma medida isolada de 60 s, logo no começo da sessão, deu 21 e 17 quadros/s de ponta a ponta. Ela não se repetiu nas execuções seguintes. As medidas variam com o estado da máquina, por isso a tabela usa a média de duas execuções.
+- O `lateral_b` (4K, 60 fps) roda sem ajuste. Nos primeiros 40 s, com gravação do vídeo de saída: 24,3 quadros/s de processamento e 13,5 de ponta a ponta, por causa da decodificação do 4K. Sem marcação, a avaliação é só visual: segue bem a bola no chão e a perde no ar.
+
+## Alternativas
+
+- **Trocar o padrão para `max_dark` = 30 (1 s):** descartada pela tabela acima (custo de 3,6 pontos no `lateral_c`).
+- **Usar os números do macOS no relatório:** descartada. As saídas não estão no repositório, e misturar máquinas deixaria o relatório inconsistente (o `lateral_c` diverge 4,6 pontos).
+- **Otimizar o detector para ganhar fps:** não é necessário para o requisito (24 quadros/s a 853×480). Se for preciso, os candidatos óbvios são calcular o LSS só nas candidatas que ainda podem passar no limiar e o balanço de branco sobre uma amostra de pixels. Não foi feito.
+
+## Consequências
+
+- O relatório (`report/relatorio.tex`) cita estes números. Refazer as figuras: `python -m report.figuras passos`, `python -m report.figuras recortes` (depois do E1 e do E2) e `python -m report.figuras oclusao` (depois do comando com `--tag oclusao_real`).
+- **O vídeo de entrega** deve usar o trecho `outputs/oclusao_real/tracked.mp4` (1:40–1:58 do `campo_lateral`, `max_dark` 30) para a oclusão. Mostrar também o `_d20` é opcional e serve para comparar.
+- **README final (08/12):** reescrito com os entregáveis, os resultados desta tabela, a tabela "requisito do enunciado → código → evidência", a correspondência entre os nomes do celular e os do projeto, e os comandos de E1–E3, da oclusão proposital e do relatório (todos executados nesta máquina). O `requirements.txt` passou a fixar `opencv-python==5.0.0.93`, a versão destes resultados ([018](018-reproducao-no-macos.md): o 5.1 muda a estabilização).
+- **Pendente da dupla:** confirmar a divisão de tarefas escrita no relatório e decidir se o score fica no SVM ou volta à logística ([046](046-svm-linear-no-score-combinado.md)); os dois são permitidos pelo enunciado.
