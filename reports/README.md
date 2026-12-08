@@ -69,6 +69,7 @@ As medidas em pixels são na **resolução de processamento** (640 px de largura
 | [045](045-varios-limiares-de-branco.md) | Vários limiares de branco (fica a mancha mais redonda): geração 69 → 81% (CL) e 67 → 78% (LC); trilha CL 79,4 → 81,7 e LC 64,5 → 70,6 | 06/12/2026 |
 | [046](046-svm-linear-no-score-combinado.md) | SVM linear no lugar da logística no score: AUC um pouco maior, mas 3× mais falsos com a mesma recall; no pipeline empata (81,2 × 81,7 CL; 71,2 × 70,6 LC) aceitando 2–4× mais medições erradas. O Kalman não recusa os pés (estão dentro da porta). **Adotado em 07/12** por ser técnica da disciplina | 07/12/2026 |
 | [047](047-revisao-windows-oclusao-real-e-relatorio.md) | Revisão no Windows: E1–E3 refeitos numa só máquina (CL 81,5%, LC 66,6% na bola); `max_dark` fica 20, e a oclusão proposital (28 quadros) é mostrada com 30, quando a mesma trilha retoma a correção; desempenho 30,5 / 24,4 quadros/s de ponta a ponta (640 / 853 px); relatório em `report/` | 08/12/2026 |
+| [048](048-desempenho-paralelismo.md) | Desempenho: medianas da grama uma vez por quadro, balanço de branco só nos recortes, e leitura, estabilização, detector, Lab e gravação em paralelo. Ponta a ponta 72 → 95 fps (CL) e 65 → 90 fps (LC) neste Mac, com resultado idêntico | 08/12/2026 |
 
 ## Decisões de planejamento (fora do código)
 

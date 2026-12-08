@@ -70,3 +70,55 @@ def frames(cap: cv2.VideoCapture, target_width: int = 640,
                 frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
             yield idx, frame
         idx += 1
+
+
+# ---------------------------------------------------------------------- paralelismo (report 048)
+# A leitura (decodificação do vídeo) e a gravação do vídeo de saída não dependem do resto
+# do pipeline. Cada uma roda numa thread própria, ligada ao laço principal por uma fila.
+# O OpenCV libera o GIL do Python durante a decodificação e a codificação, então essas
+# threads usam de fato outros núcleos do processador. A ordem dos quadros não muda.
+
+def prefetch(items: Iterator, size: int = 8) -> Iterator:
+    """Consome `items` numa thread e entrega na mesma ordem, com até `size` adiantados."""
+    import queue
+    import threading
+
+    q: queue.Queue = queue.Queue(maxsize=size)
+    end = object()
+
+    def produce() -> None:
+        try:
+            for item in items:
+                q.put(item)
+        finally:
+            q.put(end)
+
+    threading.Thread(target=produce, daemon=True).start()
+    while (item := q.get()) is not end:
+        yield item
+
+
+class AsyncWriter:
+    """`cv2.VideoWriter` que grava numa thread: `write` só coloca o quadro na fila."""
+
+    def __init__(self, writer: cv2.VideoWriter, size: int = 8):
+        import queue
+        import threading
+
+        self._writer = writer
+        self._q: queue.Queue = queue.Queue(maxsize=size)
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        while (img := self._q.get()) is not None:
+            self._writer.write(img)
+
+    def write(self, img: np.ndarray) -> None:
+        self._q.put(img)
+
+    def release(self) -> None:
+        """Espera a fila esvaziar e fecha o arquivo."""
+        self._q.put(None)
+        self._thread.join()
+        self._writer.release()

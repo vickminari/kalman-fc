@@ -156,27 +156,40 @@ class BallDetector:
         mask = (rows >= top[None, :]).astype(np.uint8) * 255
         return mask, top
 
+    @staticmethod
+    def grass_stats(hsv: np.ndarray, grass: np.ndarray) -> tuple[float, float] | None:
+        """Medianas de S e V da grama deste quadro (None se houver pouca grama)."""
+        g = hsv[::4, ::4][grass[::4, ::4] > 0]  # amostra esparsa basta para a mediana
+        if len(g) < 100:
+            return None
+        return float(np.median(g[:, 1])), float(np.median(g[:, 2]))
+
     def white_thresholds(self, hsv: np.ndarray, grass: np.ndarray,
-                         v_offset: int | None = None) -> tuple[int, int]:
+                         v_offset: int | None = None,
+                         stats: tuple[float, float] | None | bool = False) -> tuple[int, int]:
         """(S máx., V mín.) dos pixels brancos, relativos à grama deste quadro.
 
         `v_offset` substitui `white_v_offset` (usado pelos vários limiares, report 045).
+        `stats`: medianas da grama já calculadas (`grass_stats`). O `detect` calcula uma vez
+        por quadro e reusa nos vários limiares, porque a grama é a mesma (desempenho).
         """
         p = self.p
         off = p.white_v_offset if v_offset is None else v_offset
-        g = hsv[::4, ::4][grass[::4, ::4] > 0]  # amostra esparsa basta para a mediana
-        if len(g) < 100:
+        if stats is False:
+            stats = self.grass_stats(hsv, grass)
+        if stats is None:
             return p.white_s_max, p.white_v_min
-        s_med, v_med = np.median(g[:, 1]), np.median(g[:, 2])
+        s_med, v_med = stats
         s_max = int(min(p.white_s_max, p.white_s_ratio * s_med))
         v_min = int(min(250, max(p.white_v_min, v_med + off)))
         return s_max, v_min
 
     def white_mask(self, hsv: np.ndarray, grass: np.ndarray | None = None,
-                   v_offset: int | None = None) -> np.ndarray:
+                   v_offset: int | None = None,
+                   stats: tuple[float, float] | None | bool = False) -> np.ndarray:
         p = self.p
         s_max, v_min = (p.white_s_max, p.white_v_min) if grass is None \
-            else self.white_thresholds(hsv, grass, v_offset)
+            else self.white_thresholds(hsv, grass, v_offset, stats)
         lo = np.array([0, 0, v_min], np.uint8)
         hi = np.array([180, s_max, 255], np.uint8)
         return cv2.inRange(hsv, lo, hi)
@@ -198,7 +211,7 @@ class BallDetector:
         return cv2.bitwise_or(white, cv2.bitwise_and(weak, near))
 
     def _components(self, white: np.ndarray, fmask: np.ndarray, grass: np.ndarray,
-                    hsv_cool: np.ndarray, fg: np.ndarray | None, scale: float,
+                    cool_src: tuple, fg: np.ndarray | None, scale: float,
                     max_area: float) -> tuple[list["Candidate"], np.ndarray]:
         """Máscara de branco -> candidatas: campo, morfologia, componentes e filtros de forma.
 
@@ -246,11 +259,32 @@ class BallDetector:
                 continue
 
             cx, cy = cents[i]
-            cool = cool_fraction(hsv_cool, cx, cy, np.sqrt(area / np.pi), p.cool_h, p.cool_v_min)
+            cool = self._cool(cool_src, cx, cy, np.sqrt(area / np.pi))
             candidate = Candidate(float(cx), float(cy), float(area), int(bw), int(bh),
                                   min(circ, 1.0), whiteness, ring_grass, cool)
             out.append(candidate)
         return out, cand
+
+    def _cool(self, cool_src: tuple, x: float, y: float, r: float) -> float:
+        """`cool` da candidata, com o balanço de branco aplicado só no recorte em volta dela.
+
+        Recorta a mesma janela que `cool_fraction` usaria no quadro inteiro, aplica os
+        ganhos e converte para HSV só ali. Como o balanço e a conversão são pixel a pixel,
+        o resultado é idêntico ao de balancear o quadro inteiro.
+        """
+        p = self.p
+        frame_bgr, hsv, gains = cool_src
+        if gains is None:
+            return cool_fraction(hsv, x, y, r, p.cool_h, p.cool_v_min)
+        R = int(np.ceil(max(float(r), 2.0))) + 1
+        xi, yi = int(round(x)), int(round(y))
+        H, W = hsv.shape[:2]
+        x0, x1, y0, y1 = max(xi - R, 0), min(xi + R + 1, W), max(yi - R, 0), min(yi + R + 1, H)
+        if x1 <= x0 or y1 <= y0:
+            return 0.0
+        crop = np.clip(frame_bgr[y0:y1, x0:x1] * gains, 0, 255).astype(np.uint8)
+        return cool_fraction(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV), x - x0, y - y0, r,
+                             p.cool_h, p.cool_v_min)
 
     # ------------------------------------------------------------------ detecção
     def detect(self, frame_bgr: np.ndarray, keep_masks: bool = False) -> Detection:
@@ -262,13 +296,14 @@ class BallDetector:
         hsv = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV)
         grass = self.grass_mask(hsv)
         fmask, top = self.field_mask(grass, scale)
-        # HSV só para o atributo de cor, com o branco da cena neutralizado (report 040)
-        hsv_cool = hsv
+        # Atributo de cor com o branco da cena neutralizado (report 040). Os ganhos são do
+        # quadro inteiro, mas o balanço só é aplicado no recorte de cada candidata (_cool):
+        # dá o mesmo resultado e evita converter o quadro todo (desempenho, report 048).
+        gains = None
         if p.cool_white_balance:
             gains = white_balance_gains(frame_bgr, hsv, p.wb_s_max, p.wb_v_min)
-            if gains is not None:
-                balanced = np.clip(frame_bgr * gains, 0, 255).astype(np.uint8)
-                hsv_cool = cv2.cvtColor(balanced, cv2.COLOR_BGR2HSV)
+        cool_src = (frame_bgr, hsv, gains)
+        stats = self.grass_stats(hsv, grass)         # uma vez por quadro, para todos os níveis
         fg = None
         if self._mog2 is not None:
             fg = self._mog2.apply(frame_bgr)
@@ -278,10 +313,10 @@ class BallDetector:
         pool: list[Candidate] = []
         white = cand = None
         for off in levels:
-            w_k = self.white_mask(hsv, grass, off)
+            w_k = self.white_mask(hsv, grass, off, stats)
             if p.white_grow_delta > 0:
                 w_k = self.grow_white(hsv, grass, w_k, scale)
-            c_k, m_k = self._components(w_k, fmask, grass, hsv_cool, fg, scale, max_area)
+            c_k, m_k = self._components(w_k, fmask, grass, cool_src, fg, scale, max_area)
             pool += c_k
             if white is None:                        # máscaras guardadas: as do 1º nível
                 white, cand = w_k, m_k

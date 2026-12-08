@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -41,7 +42,7 @@ from src.motion_cue import MotionCue
 from src.scoring import BallScorer
 from src.stabilize import Stabilizer, StabilizerParams
 from src.tracker import BallTracker, TrackerParams
-from src.video import frames, open_video, processing_size, video_info
+from src.video import AsyncWriter, frames, open_video, prefetch, processing_size, video_info
 from src.viz import Overlay
 
 
@@ -70,6 +71,8 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--field", default=None, help="calibração do campo (padrão: data/calib/<vídeo>_field.json)")
     ap.add_argument("--no-field", action="store_true")
     ap.add_argument("--metric", action="store_true", help="filtro F2: Kalman em metros no campo")
+    ap.add_argument("--sequential", action="store_true",
+                    help="desliga o paralelismo (leitura, estabilização || detector, gravação); report 048")
     return ap.parse_args()
 
 
@@ -117,6 +120,14 @@ def main() -> None:
     if args.save_video:
         writer = cv2.VideoWriter(str(out_dir / "tracked.mp4"), cv2.VideoWriter_fourcc(*"mp4v"),
                                  info.fps, out_size)
+        if not args.sequential:
+            writer = AsyncWriter(writer)
+
+    # Paralelismo (report 048): estabilização, detector e conversão para L*a*b* dependem só
+    # do quadro, então rodam ao mesmo tempo em threads. O resto (score, Kalman, desenho)
+    # depende delas e segue em ordem no laço principal. O resultado é idêntico ao sequencial.
+    pool = None if args.sequential else ThreadPoolExecutor(max_workers=3)
+    need_lab = scorer is not None and "lss_sim" in scorer.features
 
     # conversões entre coordenadas do filtro (F1: px da referência; F2: metros) e o resto
     def track_to_ref(p):
@@ -148,13 +159,26 @@ def main() -> None:
     t_total = 0.0
     paused = False
     first = 0 if (field is not None and stab is not None) else start
-    for idx, frame in frames(cap, args.width, first, stop):
+    source = frames(cap, args.width, first, stop)
+    if pool is not None:
+        source = prefetch(source)                # decodifica os próximos quadros em paralelo
+    t_wall = time.perf_counter()
+    for idx, frame in source:
         if idx < start:                      # só leva a estabilização até o quadro de início
             stab.update(frame)
             continue
         t0 = time.perf_counter()
-        H = stab.update(frame).H if stab is not None else np.eye(3)
-        det = detector.detect(frame)
+        if pool is None:
+            H = stab.update(frame).H if stab is not None else np.eye(3)
+            det = detector.detect(frame)
+            lab_frame = None
+        else:
+            f_stab = pool.submit(stab.update, frame) if stab is not None else None
+            f_det = pool.submit(detector.detect, frame)
+            f_lab = pool.submit(to_lab, frame) if need_lab else None
+            H = f_stab.result().H if f_stab is not None else np.eye(3)
+            det = f_det.result()
+            lab_frame = f_lab.result() if f_lab is not None else None
         cands = det.candidates
         cand_cur = np.array([[c.x, c.y] for c in cands]).reshape(-1, 2)
         scores = np.array([c.score for c in cands])
@@ -163,7 +187,7 @@ def main() -> None:
             motion.update(frame, H)
             if len(cands):
                 mv = motion.scores(cand_cur[:, 0], cand_cur[:, 1], np.array([c.diameter for c in cands]))
-                lab = to_lab(frame) if "lss_sim" in scorer.features else None
+                lab = lab_frame if lab_frame is not None else (to_lab(frame) if need_lab else None)
                 z = scorer.z(scorer.feature_matrix(cands, mv, lab, pw))
                 keep = np.ones(len(z), bool) if args.no_filter else z >= scorer.threshold
                 cand_cur, scores = cand_cur[keep], BallScorer.prob(z[keep])
@@ -236,9 +260,12 @@ def main() -> None:
         if is_file and (idx - start) % 600 == 0:
             print(f"  quadro {idx}/{stop}", flush=True)
 
-    cap.release()
     if writer is not None:
-        writer.release()
+        writer.release()                     # com AsyncWriter, espera a fila de gravação
+    t_wall = time.perf_counter() - t_wall
+    cap.release()
+    if pool is not None:
+        pool.shutdown()
     if args.show:
         cv2.destroyAllWindows()
 
@@ -259,6 +286,9 @@ def main() -> None:
                    "field": str(field_path) if field else None},
         "frames": n,
         "pipeline_fps": round(n / t_total, 1) if t_total else None,
+        # de ponta a ponta: inclui leitura do vídeo, desenho e gravação (report 048)
+        "wall_fps": round(n / t_wall, 1) if t_wall else None,
+        "parallel": pool is not None,
         "states_pct": counts,
         "tracks_started": int(log.new_track.sum()),
         "tracks_lost": int(log.lost.sum()),

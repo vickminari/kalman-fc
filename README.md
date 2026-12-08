@@ -95,7 +95,7 @@ Saídas em `outputs/<vídeo>/` (ou `outputs/<tag>/` com `--tag`):
 
 - `tracked.mp4`: medição aceita (azul), predição e região de busca (vermelho), estimativa e rastro (laranja), faixa "NO ESCURO" sem medição e, quando existe a calibração do campo, o minimapa com a velocidade em km/h;
 - `track.csv`: estado da trilha, medição, estimativa, velocidade e homografia da estabilização, quadro a quadro;
-- `track.json`: parâmetros, `pipeline_fps` e a comparação com as marcações manuais (`vs_annotations`), quando o vídeo tem marcação.
+- `track.json`: parâmetros, `pipeline_fps` (processamento), `wall_fps` (de ponta a ponta, com leitura e gravação) e a comparação com as marcações manuais (`vs_annotations`), quando o vídeo tem marcação.
 
 Outros usos:
 
@@ -117,6 +117,7 @@ Na janela (`--show`): `q` ou `ESC` sai e `espaço` pausa.
 | `--max-dark` | Quadros só com predição antes de perder a trilha | 20 |
 | `--metric` | Filtro em metros no plano do campo; Σm propagado pelo jacobiano da homografia | desligado |
 | `--no-field` | Sem minimapa, mesmo com calibração | — |
+| `--sequential` | Desliga o paralelismo (leitura, estabilização, detector e gravação em threads, [report 048](reports/048-desempenho-paralelismo.md)); o resultado é idêntico, só mais lento | — |
 | `--no-stab` | Sem compensação da câmera | — |
 | `--width` | Largura de processamento | 640 |
 | `--start`, `--end` | Trecho do vídeo, em segundos | vídeo todo |

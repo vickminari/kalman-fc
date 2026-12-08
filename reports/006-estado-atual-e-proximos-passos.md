@@ -184,7 +184,7 @@ A dupla adotou o SVM linear no lugar da logística no score (técnica da discipl
 | F2 (CL): estimativa na bola (todo) | 81,0% | — |
 | Pipeline (processamento) | ~78 fps | ~80 fps |
 
-Custo conhecido: o dobro (CL) a 4× (LC) de medições aceitas com a bola invisível, e o E3 5–10 pontos pior. O Kalman não recusa esses falsos porque estão dentro da porta (046). 118 testes.
+Custo conhecido: o dobro (CL) a 4× (LC) de medições aceitas com a bola invisível, e o E3 5–10 pontos pior. O Kalman não recusa esses falsos porque estão dentro da porta (046). Em 08/12 o pipeline ganhou paralelismo ([048](048-desempenho-paralelismo.md)): ponta a ponta com vídeo, 94,5 fps (CL) e 89,5 fps (LC) neste Mac, resultados idênticos. 86 testes no `main`.
 
 ### Referência do relatório (08/12, Windows, [047](047-revisao-windows-oclusao-real-e-relatorio.md))
 

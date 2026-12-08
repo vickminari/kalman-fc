@@ -145,3 +145,20 @@ def test_multi_threshold_recovers_shaded_ball():
     assert big(multi) > 1.5 * big(single)
     near = [c for c in multi if abs(c.x - 300) < 3 and abs(c.y - 250) < 3]
     assert len(near) == 1 and 11 < near[0].diameter < 17
+
+
+def test_cool_no_recorte_igual_ao_quadro_inteiro_balanceado():
+    """O `cool` com balanço só no recorte (report 048) é igual ao do quadro inteiro balanceado."""
+    import cv2
+    from src.detector import BallDetector, DetectorParams, cool_fraction, white_balance_gains
+    rng = np.random.default_rng(3)
+    img = rng.integers(0, 256, (120, 160, 3), dtype=np.uint8)
+    img[40:80, 40:120] = (235, 225, 215)                     # branco levemente azulado
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    gains = white_balance_gains(img, hsv)
+    assert gains is not None
+    full = cv2.cvtColor(np.clip(img * gains, 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV)
+    det = BallDetector(DetectorParams())
+    for x, y, r in [(60.3, 55.7, 5.0), (2.0, 3.0, 4.0), (158.6, 118.2, 6.5), (100.0, 60.0, 1.0)]:
+        expected = cool_fraction(full, x, y, r, det.p.cool_h, det.p.cool_v_min)
+        assert det._cool((img, hsv, gains), x, y, r) == expected
