@@ -163,6 +163,14 @@ python -m report.figuras oclusao     # oclusão proposital (rode antes o comando
 cd report && pdflatex relatorio && bibtex relatorio && pdflatex relatorio && pdflatex relatorio
 ```
 
+### Vídeo de demonstração
+
+```bash
+python -m report.video_demo   # gera outputs/video_demo/kalman_fc_demo.mp4 (1280×720, ~1:30)
+```
+
+O script só junta os `tracked.mp4` já gravados, com legendas e câmera lenta. Os comandos que geram esses clipes estão no topo de [`report/video_demo.py`](report/video_demo.py).
+
 ## Ferramentas
 
 | Comando | Para quê |
