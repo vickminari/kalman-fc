@@ -127,3 +127,33 @@ Trocar só o decodificador reproduz a diferença do Windows: −4,7 pontos no `l
 - A diferença entre máquinas não é bug nem não determinismo. Cada máquina é determinística: o paralelo e o sequencial dão o mesmo resultado (048).
 - O `lateral_c` é sensível à conversão de cor da entrada. Isso entra como limitação: limiares de branco fixos dependem da cadeia de captura e decodificação.
 - O relatório continua com os números do Windows (decisão acima). A variação de ~5 pontos entre decodificadores dá a medida da incerteza do `lateral_c`.
+
+## Revisão (08/12, Windows): o teste do quadro 0 — a diferença é ARM × x86
+
+**No Windows o OpenCV já usa o FFmpeg** (`getBackendName()` = FFMPEG; o pacote traz o FFmpeg 7.1, avcodec 61.19). O MSMF existe, mas não é o padrão: entrega 1920×1088 e cores bem diferentes (médias 75 / 101 / 97). A hipótese do MSMF cai.
+
+**O vídeo é HDR de 10 bits.** `ffprobe`: HEVC Main 10, `yuv420p10le`, BT.2020, transferência HLG (`arib-std-b67`), faixa de TV. O OpenCV converte para BGR de 8 bits pelo `swscale`, com a matriz BT.601 e sem tratar o HDR. Nenhuma cadeia de decodificação está "certa" para esse vídeo.
+
+**Teste com o FFmpeg oficial em Docker** (Alpine, sem instalar nada no Windows). Quadro 0 do `lateral_c` convertido para `bgr24` com `-vf scale=in_color_matrix=<m>:in_range=tv:flags=bicubic`; script de comparação no scratchpad da sessão (`dec_cmp.py`).
+
+| Decodificação | Hash (12) | B, G, R médio |
+|---|---|---|
+| **OpenCV no Windows (padrão)** | `732809a351c5` | 117,22 / 152,97 / 144,93 |
+| FFmpeg 6.1.2, x86-64, BT.601 | `732809a351c5` (idêntico) | 117,22 / 152,97 / 144,93 |
+| FFmpeg 9.1, x86-64, BT.601 | `096fe12104b5` (dif. média 0,07) | 117,21 / 152,98 / 144,93 |
+| FFmpeg 6.1.2, x86-64, BT.709 | `26c3e9d6be22` | 115,86 / 149,98 / 144,78 |
+| FFmpeg 6.1.2, x86-64, automático (BT.2020) | `fc5855eb0253` | 115,44 / 149,83 / 144,76 |
+| **FFmpeg 6.1.2, ARM64 (emulado), BT.601** | **`29e3d2510fea`** | 115,86 / 153,18 / 143,20 |
+| OpenCV no Mac, FFmpeg (referência do Gabriel) | `29e3d2510fea` | 115,86 / 153,18 / 143,20 |
+| OpenCV no Mac, AVFoundation (referência do Gabriel) | `d53484d3f096` | 114,80 / 150,82 / 144,36 |
+
+- **O Mac e o Windows fazem a mesma conversão** (FFmpeg, BT.601, bicúbica). O resultado muda só com a arquitetura do processador: o `swscale` tem rotinas otimizadas diferentes para ARM (NEON) e x86 (SSE/AVX) na passagem de 10 para 8 bits. O mesmo FFmpeg 6.1.2, emulado em ARM64 no Docker, reproduz **byte a byte** o quadro do Mac. Em x86, reproduz byte a byte o do Windows.
+- Diferença média por pixel entre ARM e x86: 1,3 níveis (máximo 5).
+- A versão do FFmpeg quase não importa (6.1 × 9.1 em x86: 0,07 nível). A matriz de cor importa mais (BT.601 × BT.709: 1,7 nível, com o verde 3 níveis abaixo).
+- **Forçar `cv2.CAP_FFMPEG` em `src/video.py` não muda nada no Windows**: já é o padrão, e o quadro é o mesmo.
+
+**Decisão: não mexer no código.**
+- Para alinhar com o Mac, o Windows teria de imitar o arredondamento do ARM. Isso não é possível por uma opção do OpenCV.
+- Trocar a conversão nas duas máquinas (por exemplo, decodificar fora do OpenCV com a matriz BT.2020) mudaria os pixels também no Mac. Seria preciso retreinar o score e refazer E1–E3 a 2 dias da entrega.
+- **O professor usa um Mac.** Num Mac com Apple Silicon (ARM), ele deve ver os números do Gabriel: `lateral_c` ~71% na bola (006, 07/12), `campo_lateral` ~81%. Num Mac Intel, os do Windows. O relatório cita os dois (66,6% em x86, 71,2% em ARM), então qualquer um que ele obtenha está explicado. Trocar a tabela do relatório para os números do Mac exigiria refazer E1–E3 no Mac do Gabriel; fica a critério da dupla.
+- O relatório continua com os números desta máquina. A diferença de ~5 pontos no `lateral_c` entra como limitação: limiares fixos de branco sentem a cadeia de decodificação de um vídeo HDR.

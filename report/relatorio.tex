@@ -340,8 +340,8 @@ treinado no \vid{campo\_lateral}; no \vid{lateral\_c}, gravado depois, o acerto
 cai de 81,5\% para 66,6\%: a bola, meio na sombra, é segmentada em pedaços, e a
 cena tem tênis brancos. O detector exige grama em volta da candidata, por isso
 não vê a bola no ar, e chutes acima de 500~px/s escapam de qualquer $\sigma_a$
-testado. Todos os números vêm do mesmo computador: num macOS, o
-\vid{lateral\_c} deu 71,2\%, provavelmente pela decodificação do HEVC.
+testado. Os números vêm de um computador x86; num Mac (ARM), o
+\vid{lateral\_c} deu 71,2\%: o FFmpeg arredonda o HDR de 10~bits de outro jeito.
 
 % ---------------------------------------------------------------------------
 \section{Conclusão}
