@@ -13,6 +13,7 @@ As figuras vão para report/figs/. A figura da oclusão lê o vídeo de saída d
 from __future__ import annotations
 
 import argparse
+import time
 from pathlib import Path
 
 import cv2
@@ -72,8 +73,8 @@ def passos(frame_idx: int, width: int = 640) -> None:
     if len(row) and row.visible.iloc[0] == 1:
         gx, gy = row.x.iloc[0] * s, row.y.iloc[0] * s
         cv2.drawMarker(cand_vis, (int(gx), int(gy)), (0, 200, 0), cv2.MARKER_CROSS, 22, 1, cv2.LINE_AA)
-    top = np.hstack([_label(frame, "(a) quadro"), _label(field_vis, "(b) grama abaixo da borda")])
-    bot = np.hstack([_label(white_vis, "(c) branco no campo"), _label(cand_vis, "(d) candidatas")])
+    top = np.hstack([_label(frame, "(a) Quadro"), _label(field_vis, "(b) Grama abaixo da borda")])
+    bot = np.hstack([_label(white_vis, "(c) Branco no campo"), _label(cand_vis, "(d) Candidatas")])
     FIGS.mkdir(parents=True, exist_ok=True)
     out = FIGS / "passos.jpg"
     cv2.imwrite(str(out), np.vstack([top, bot]), [cv2.IMWRITE_JPEG_QUALITY, 90])
@@ -116,9 +117,82 @@ def recortes() -> None:
     print(FIGS / "e1_trecho.png", FIGS / "e2_chute.png")
 
 
+def minimapa(tag: str = "fig_minimapa", video: str = "videos/lateral_c.MOV",
+             quadro: int = 961, altura: int = 400) -> None:
+    """Campo virtual: (a) calibração sobreposta ao quadro dos marcos, (b) minimapa no `quadro`.
+
+    O minimapa é redesenhado a partir do track.csv de uma rodada com o campo, em `altura` px
+    (o do vídeo de saída tem só a altura do quadro, 360 px, e sairia borrado no PDF).
+    A mesma rodada gera o vídeo de onde o quadro foi escolhido:
+
+        python -m src.main videos/lateral_c.MOV --scorer data/models/ball_scorer_campo_lateral.json \\
+            --save-video --tag fig_minimapa
+    """
+    from src.field import Calibration, FieldModel, LandmarkSet
+    from src.minimap import Minimap
+    from tools.calibrate_field import draw_overlay
+
+    stem = Path(video).stem
+    lm = LandmarkSet.load(Path("data/calib") / f"{stem}_landmarks.json")
+    calib = Calibration.load(Path("data/calib") / f"{stem}_field.json")
+
+    # (a) malha do campo, linha do gol, laterais, traves e marcos (círculos verdes) no quadro dos marcos
+    cap = cv2.VideoCapture(video)
+    cap.set(cv2.CAP_PROP_POS_FRAMES, lm.frame)
+    ok, img = cap.read()
+    assert ok, f"não consegui ler o quadro {lm.frame} de {video}"
+    ov = draw_overlay(img, calib, lm, info=False, lw=3)
+
+    # (b) minimapa: repete as chamadas do src.main até o quadro escolhido, para ter o mesmo rastro
+    log = pd.read_csv(Path("outputs") / tag / "track.csv")
+    pw = 640
+    ph = round(pw * img.shape[0] / img.shape[1])
+    mm = Minimap(FieldModel(calib, pw), altura, (pw, ph))
+
+    def xy(r, a, b):
+        return None if pd.isna(r[a]) else np.array([r[a], r[b]])
+
+    for _, r in log[log.frame <= quadro].iterrows():
+        mini = mm.draw(xy(r, "world_X", "world_Y"), xy(r, "meas_X", "meas_Y"),
+                       None if pd.isna(r.speed_kmh) else float(r.speed_kmh),
+                       new_track=bool(r.new_track), dark=r.state == "NO_ESCURO")
+
+    mini = mini[23:]                     # tira a barra de texto do topo (posição e velocidade)
+    h = mini.shape[0]
+    ov = cv2.resize(ov, (round(ov.shape[1] * h / ov.shape[0]), h), interpolation=cv2.INTER_AREA)
+    FIGS.mkdir(parents=True, exist_ok=True)
+    out = FIGS / "minimapa.jpg"
+    sep = np.full((h, 12, 3), 255, np.uint8)
+    # sem rótulos na imagem: (a) e (b) ficam na legenda do LaTeX, que aceita acentos
+    cv2.imwrite(str(out), np.hstack([ov, sep, mini]), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    print(out)
+
+    # números citados na subseção "Campo virtual" e em "Desempenho e limitações" do relatório
+    med = log[log.meas_X.notna()]
+    v = med.speed_kmh.dropna()
+    dentro = med.world_X.between(-0.5, 13.5) & med.world_Y.between(-0.5, 15)
+    print(f"velocidade nos quadros com medição: mediana {v.median():.1f} km/h, "
+          f"p95 {v.quantile(0.95):.1f} km/h ({len(v)} quadros); "
+          f"medições dentro do campo: {100 * dentro.mean():.1f}%")
+
+    # custo do minimapa por quadro, como no src.main: altura do quadro processado e junção com ele
+    mm = Minimap(FieldModel(calib, pw), ph, (pw, ph))
+    quadro_vazio = np.zeros((ph, pw, 3), np.uint8)
+    linhas = list(log.itertuples(index=False))
+    t0 = time.perf_counter()
+    for r in linhas:
+        e = None if pd.isna(r.world_X) else np.array([r.world_X, r.world_Y])
+        m = None if pd.isna(r.meas_X) else np.array([r.meas_X, r.meas_Y])
+        np.hstack([quadro_vazio, mm.draw(e, m, None if pd.isna(r.speed_kmh) else float(r.speed_kmh),
+                                         new_track=bool(r.new_track), dark=r.state == "NO_ESCURO")])
+    print(f"desenho do minimapa: {(time.perf_counter() - t0) / len(linhas) * 1000:.2f} ms por quadro "
+          f"({len(linhas)} quadros)")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("figura", choices=["passos", "oclusao", "recortes"])
+    ap.add_argument("figura", choices=["passos", "oclusao", "recortes", "minimapa"])
     ap.add_argument("--frame", type=int, default=3287)
     a = ap.parse_args()
-    {"passos": lambda: passos(a.frame), "oclusao": oclusao, "recortes": recortes}[a.figura]()
+    {"passos": lambda: passos(a.frame), "oclusao": oclusao, "recortes": recortes,
+     "minimapa": minimapa}[a.figura]()

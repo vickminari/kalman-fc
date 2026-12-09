@@ -9,8 +9,12 @@
 \graphicspath{{figs/}}
 
 \setlength{\tabcolsep}{4pt}
+\setlength{\parskip}{0pt plus 1pt}  % o modelo da SBC usa 6pt; zerado para caber no limite de páginas (o recuo já separa os parágrafos)
 \setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
 \setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{4pt}
+% legendas na largura do texto (o modelo da SBC usa margem de 0,8 cm)
+\AtBeginDocument{\setlength{\captionmargin}{0pt}\captionsetup{margin=0pt,indention=0pt}}
 \newcommand{\sd}{\Sigma_d}
 \newcommand{\sm}{\Sigma_m}
 \newcommand{\vid}[1]{\texttt{#1}}
@@ -28,183 +32,214 @@
 
 \maketitle
 
-\begin{resumo}
-Rastreamos a bola em vídeos de um jogo de futebol gravados pela dupla, com o
-celular na mão, à noite, sob refletores. Um detector por cor (HSV, morfologia e
-componentes conectados) gera candidatas; um classificador linear descarta pés,
-mãos e calções; e um filtro de Kalman de velocidade constante, implementado pela
-dupla e validado contra o \texttt{cv2.KalmanFilter}, escolhe a medição pela
-distância de Mahalanobis e atravessa as falhas do detector. Nos dois vídeos, o
-filtro eleva a cobertura de 78\% e 58\% para 95\% dos quadros, acrescenta 7 a 12
-pontos de acerto, reduz o tremor em 22\% e atravessa uma oclusão proposital de
-28 quadros, a mais de 24 quadros por segundo.
-\end{resumo}
-
 % ---------------------------------------------------------------------------
 \section{Introdução}
 
 No rastreamento por detecção, um detector fornece a cada quadro uma medição
-ruidosa e intermitente da posição do objeto, e o filtro de Kalman
-\cite{kalman:60} a combina com um modelo de movimento para obter uma estimativa
-suave, que continua quando a detecção falha. Propusemos seguir a bola em um
-jogo real, com vários objetos brancos em movimento (pés, mãos, calções) e
-oclusões frequentes pelos jogadores.
+ruidosa e intermitente da posição do objeto. O filtro de Kalman
+\cite{kalman:60} combina essa medição com um modelo de movimento e produz uma
+estimativa suave, que continua quando a detecção falha. A proposta deste
+trabalho é usar esse esquema para rastrear a bola em um jogo de futebol real,
+filmado com uma câmera comum. A posição estimada também é projetada
+num campo virtual visto de cima (minimapa), como nos jogos eletrônicos e nos
+aplicativos de futebol.
 
-Os vídeos foram gravados em metade de um campo pequeno de grama (13~m de
-largura), com um iPhone~15 na mão, na lateral, a cerca de 1,2~m de altura, em
-1080p a 30~quadros/s, à noite e sob refletores. A base é formada por dois
-vídeos, \vid{campo\_lateral} (139~s) e \vid{lateral\_c} (124~s); a bola,
-branca com estampa azul, mede de 6 a 20~px na resolução de processamento
-(640$\times$360). Marcamos à mão o centro da bola em todos os quadros dos dois
-vídeos (2651 e 3204 quadros com a bola visível).
-
-\begin{figure}[!b]
-\centering
-\begin{tikzpicture}[node distance=2.4mm, every node/.style={font=\sffamily\footnotesize},
-  b/.style={draw, rounded corners=2pt, align=center, minimum height=7mm, inner sep=2pt},
-  a/.style={-{Latex[length=1.4mm]}}]
-\node[b] (cap) {captura};
-\node[b, right=of cap] (stab) {estabilização\\$H_t$};
-\node[b, right=of stab] (det) {detector\\HSV};
-\node[b, right=of det] (sco) {score\\(SVM)};
-\node[b, right=of sco] (pred) {predição\\$\mathbf{x}^-, P^-$};
-\node[b, right=of pred] (gate) {gating\\$d^2 \le 9{,}21$};
-\node[b, right=5mm of gate, yshift=5mm] (cor) {correção};
-\node[b, right=5mm of gate, yshift=-5mm, fill=black!6] (dark) {no escuro};
-\node[b, right=5mm of cor, yshift=-5mm] (viz) {visualização\\$H_t^{-1}$};
-\draw[a] (cap) -- (stab); \draw[a] (stab) -- (det); \draw[a] (det) -- (sco);
-\draw[a] (sco) -- (pred); \draw[a] (pred) -- (gate);
-\draw[a] (gate.east) -- (cor.west); \draw[a] (gate.east) -- (dark.west);
-\draw[a] (cor.east) -- (viz.west); \draw[a] (dark.east) -- (viz.west);
-\end{tikzpicture}
-\caption{Pipeline por quadro (Seção 3). O filtro roda nas coordenadas do primeiro quadro.}
-\label{fig:pipeline}
-\end{figure}
+Esse caso é particularmente difícil, pois a bola ocupa poucos pixels, muda de
+trajetória bruscamente a cada toque, fica parcialmente na sombra, é encoberta pelos
+jogadores e divide a cena com outros objetos que o detector confunde com ela.
+O filtro precisa escolher a medição certa, acompanhar as mudanças de direção
+sem tremer e prever a posição enquanto a bola não aparece.
 
 % ---------------------------------------------------------------------------
 \section{Fundamentação teórica}
 
-\textbf{Modelos.} Usamos o modelo de velocidade constante, com estado
-$\mathbf{x} = [p_x, p_y, v_x, v_y]^T$, medição só da posição e $\Delta t = 1/\text{fps}$:
+\textbf{Modelo de movimento.} No modelo de velocidade constante, o estado é
+$\mathbf{x} = [p_x, p_y, v_x, v_y]^T$, a medição é só a posição e
+$\Delta t = 1/\text{fps}$:
 \begin{equation}
 D = \begin{bmatrix} I_2 & \Delta t\, I_2\\ 0 & I_2 \end{bmatrix},\quad
 M = \begin{bmatrix} I_2 & 0 \end{bmatrix},\quad
 \sd = \sigma_a^2 \begin{bmatrix} \tfrac{\Delta t^4}{4} I_2 & \tfrac{\Delta t^3}{2} I_2\\[2pt] \tfrac{\Delta t^3}{2} I_2 & \Delta t^2 I_2 \end{bmatrix},\quad
 \sm = \sigma_m^2 I_2 .
 \end{equation}
-Entre dois toques, a bola rola com velocidade quase constante; chutes, quiques e
-atrito são acelerações não modeladas, por isso $\sd$ segue o modelo de
-aceleração aleatória \cite{barshalom:01}: ruído branco de intensidade
-$\sigma_a^2$ na aceleração. $\sigma_a$ regula o compromisso elefante $\times$
-peixinho-dourado: pequeno, o filtro confia no modelo (suave, mas atrasa);
-grande, confia na medição (acompanha, mas treme).
+Entre dois toques, a bola rola com velocidade quase constante. Chutes, quiques e
+atrito são acelerações não modeladas, tratadas como ruído branco de intensidade
+$\sigma_a^2$ na aceleração, o que dá a forma de $\sd$ acima
+\cite{barshalom:01}. $\sm$ representa o ruído do detector.
 
-\textbf{Predição e correção}, implementadas em NumPy:
+\textbf{Predição e correção.}
 \begin{equation}
 \begin{aligned}
 &\mathbf{x}^- = D\mathbf{x}, && P^- = DPD^T + \sd, && S = MP^-M^T + \sm,\\
 &K = P^-M^TS^{-1}, && \mathbf{x} = \mathbf{x}^- + K(\mathbf{z} - M\mathbf{x}^-), && P = (I - KM)P^- .
 \end{aligned}
 \end{equation}
-Sem medição, a predição vira a estimativa. Um teste automatizado roda o nosso
-filtro e o \texttt{cv2.KalmanFilter} com as mesmas matrizes e a mesma sequência
-sintética, com oclusões e falhas, e confere $\mathbf{x}^-$, $P^-$, $\mathbf{x}$
-e $P$ com tolerância de $10^{-9}$ para $\sigma_a$ = 5, 200 e 3000. O OpenCV
-aparece só nesse teste.
+Sem medição, a predição vira a estimativa, e $P$ cresce a cada passo.
 
-\textbf{Região de busca.} Se a medição vem da bola,
+\textbf{Região de busca.} Se a medição vem do objeto, a distância de Mahalanobis
 $d^2 = (\mathbf{z}-M\mathbf{x}^-)^T S^{-1}(\mathbf{z}-M\mathbf{x}^-)$ segue
-$\chi^2$ com 2 graus de liberdade. Aceitamos candidatas com
-$d^2 \le \chi^2_2(0{,}99) = 9{,}21$: a região de busca é essa elipse, que
-cresce sozinha no escuro porque $P^-$ aumenta a cada predição. O semieixo
-maior tem um teto de 60~px (cerca de 4 diâmetros da bola); sem ele, depois de
-alguns quadros no escuro a elipse cobria os pés dos jogadores próximos.
+uma $\chi^2$ com 2 graus de liberdade. A elipse
+$d^2 \le \chi^2_2(0{,}99) = 9{,}21$ contém a medição verdadeira com 99\% de
+probabilidade e cresce sozinha quando não há medição, porque $P^-$ aumenta a
+cada predição.
 
-\textbf{Valores de $\sm$ e $\sigma_a$.} O desvio-padrão medido do detector é de
-0,1--0,2~px com a bola parada e 0,3--0,5~px com ela rolando. Usamos
-$\sigma_m = 1{,}5$~px como ruído \emph{efetivo}: ele cobre também o que o
-modelo não explica entre quadros (o centroide de uma bola meio segmentada ou
-borrada). Com o valor medido, $K \to 0{,}99$, a elipse encolhe e o acerto cai
-4~pontos. O padrão é $\sigma_a = 2000$~px/s$^2$ com detecção de manobra: se
-uma medição aceita tem $d^2 > 3$, a predição seguinte usa $8\sd$, o que abre a
-região de busca logo após um chute sem deixar o filtro nervoso o tempo todo.
+\textbf{Compromisso entre $\sigma_a$ e $\sigma_m$.} O ganho $K$ depende da razão
+entre os dois ruídos. Com $\sigma_a$ pequeno, o filtro confia no modelo (o
+elefante, que não esquece): é suave, mas atrasa. Com $\sigma_a$ grande, confia
+na medição (o peixinho-dourado): acompanha, mas treme.
+
+\textbf{Do campo à imagem.} No modelo \textit{pinhole},
+$\mathbf{u} \sim K[R\,|\,\mathbf{t}]\mathbf{X}$, e os pontos de um plano
+$Z = c$ se relacionam com a imagem por uma homografia
+$H = K[\mathbf{r}_1\;\mathbf{r}_2\;c\,\mathbf{r}_3 + \mathbf{t}]$
+\cite{szeliski:22}. Estimá-la diretamente exige quatro pontos do chão não
+colineares, e aqui os pontos medidos mais confiáveis estão sobre a linha do gol.
+Com $K$ conhecida, basta estimar a pose (seis graus de liberdade) pelo erro de
+reprojeção de marcos que não precisam estar no chão, como o topo das traves.
 
 % ---------------------------------------------------------------------------
-\section{Metodologia}
+\section{Materiais e métodos}
 
-A Figura~\ref{fig:pipeline} resume o pipeline. O código, os vídeos e as
+\textbf{Vídeos e marcações.} Os vídeos foram gravados pelos autores em metade
+de um campo pequeno de grama (13~m de largura), à noite, sob refletores, com um
+iPhone~15 na mão, a partir da lateral do campo, a cerca de 1,2~m de altura, em 1080p
+(1920$\times$1080, 16:9) a 30~quadros/s. A base tem dois vídeos,
+\vid{campo\_lateral} (139~s) e \vid{lateral\_c} (124~s). A bola, modelo Trionda,
+da Copa do Mundo de 2026, é branca com estampa azul, verde e vermelha e mede de 6
+a 20~px na resolução de processamento (640$\times$360). Como o vídeo é 16:9, o
+desempenho também foi medido em 853$\times$480, que mantém a altura de 480~px
+do requisito de 640$\times$480. O centro da bola foi
+marcado à mão em todos os quadros dos dois vídeos (2651 e 3204 quadros com a
+bola visível). A Figura~\ref{fig:pipeline} resume o pipeline. O código e as
 marcações estão em \url{https://github.com/vickminari/kalman-fc}.
 
-\textbf{Estabilização.} Com a câmera na mão, o balanço dela viraria velocidade
-da bola. Para cada quadro estimamos a homografia $H_t$ até o primeiro quadro:
-cantos de Shi--Tomasi rastreados por Lucas--Kanade, RANSAC e
-correção da deriva por casamento ORB \cite{rublee:11} com quadros-chave. Para
-uma câmera que quase só gira, a relação entre quadros é uma homografia. O
-filtro recebe as medições levadas por $H_t$ e o desenho volta por $H_t^{-1}$.
+\begin{figure}[!b]
+\centering
+\begin{tikzpicture}[node distance=1.6mm, every node/.style={font=\sffamily\footnotesize},
+  b/.style={draw, rounded corners=2pt, align=center, minimum height=7mm, inner sep=2pt},
+  a/.style={-{Latex[length=1.4mm]}}]
+\node[b] (cap) {Captura};
+\node[b, right=of cap] (stab) {Estabilização\\$H_t$};
+\node[b, right=of stab] (det) {Detector\\HSV};
+\node[b, right=of det] (sco) {Score\\(SVM)};
+\node[b, right=of sco] (pred) {Predição\\$\mathbf{x}^-, P^-$};
+\node[b, right=of pred] (gate) {Gating\\$d^2 \le 9{,}21$};
+\node[b, right=4mm of gate, yshift=5mm] (cor) {Correção};
+\node[b, right=4mm of gate, yshift=-5mm, fill=black!6] (dark) {No escuro};
+\node[b, right=4mm of cor, yshift=-5mm] (viz) {Visualização\\$H_t^{-1}$};
+\draw[a] (cap) -- (stab); \draw[a] (stab) -- (det); \draw[a] (det) -- (sco);
+\draw[a] (sco) -- (pred); \draw[a] (pred) -- (gate);
+\draw[a] (gate.east) -- (cor.west); \draw[a] (gate.east) -- (dark.west);
+\draw[a] (cor.east) -- (viz.west); \draw[a] (dark.east) -- (viz.west);
+\end{tikzpicture}
+\caption{Pipeline por quadro. O filtro roda nas coordenadas do primeiro quadro.}
+\label{fig:pipeline}
+\end{figure}
 
-\textbf{Detector (o sensor).} A bola é branca sobre grama (Figura~\ref{fig:passos}).
+\textbf{Estabilização.} A câmera fica quase parada, mas, segurada na mão, tem
+um pequeno balanço que, sem correção, viraria velocidade da bola. A homografia $H_t$ de cada quadro até o primeiro é estimada com cantos
+de Shi--Tomasi rastreados por Lucas--Kanade e RANSAC, e a deriva é corrigida
+por casamento ORB \cite{rublee:11} com quadros-chave. Como a câmera quase não se
+desloca e só gira um pouco, a relação entre dois quadros é bem descrita por uma
+homografia. O filtro recebe as medições
+levadas por $H_t$, e o desenho volta por $H_t^{-1}$.
+
+\textbf{Detector (o sensor).} A estampa colorida ocupa pouco da bola e, quando
+ela rola, o borrão de movimento a mistura ao branco. Na prática, o detector
+procura uma mancha branca e redonda sobre a grama (Figura~\ref{fig:passos}).
 Uma máscara HSV da grama define a borda do campo em cada coluna, limpa por
 mediana e abertura morfológica 1D, que removem os jogadores que a cobrem. O
 branco é definido em relação à grama do próprio quadro (S baixo e V acima da
-mediana da grama). Como metade da bola fica na sombra, a segmentação usa quatro
-limiares de V e, em cada lugar, fica a mancha mais redonda. Fechamento,
+mediana da grama). Sob os refletores, a metade de baixo da bola fica na sombra. Um limiar alto de
+V separa só a metade clara, e um baixo funde a bola com pés e meias. Por isso,
+a segmentação usa quatro limiares e, em cada lugar, fica a mancha mais redonda. Fechamento,
 abertura e componentes conectados filtrados por área, circularidade, razão de
 aspecto e grama no anel em volta dão de 5 a 15 candidatas por quadro.
 
-\textbf{Score das candidatas.} Pés, mãos e calções também passam no detector.
-Para cada candidata calculamos oito atributos: os do detector, o movimento
-depois de compensar a câmera, a auto-similaridade local \cite{shechtman:07}, o
-encaixe no tamanho esperado da bola pela altura na imagem e a fração de matiz
-fria (a estampa azul). Um SVM linear \cite{cortes:95}, treinado na primeira
-metade das marcações do \vid{campo\_lateral}, descarta as candidatas abaixo do
-limiar que mantém 95\% das bolas do treino; a margem, calibrada por Platt,
-vira uma probabilidade $p$. O \vid{lateral\_c} não participou do treino.
+\textbf{Classificação das candidatas (score).} O detector só olha cor, forma e
+tamanho. Por isso, tudo que é claro, pouco saturado e arredondado sobre a grama
+também passa: pés e mãos (a pele fica clara sob os refletores), calçados e roupas
+claras e partes da rede e das traves. Cada candidata é descrita por oito atributos: os do
+detector, o movimento depois de compensar a câmera, a auto-similaridade local
+\cite{shechtman:07}, o encaixe no tamanho esperado da bola pela altura na
+imagem e a fração de matiz fria (o branco azulado e a parte azul da estampa).
+Um SVM linear \cite{cortes:95}, treinado na primeira metade das marcações do
+\vid{campo\_lateral}, descarta as candidatas abaixo do limiar que mantém 95\%
+das bolas do treino. A margem, calibrada por Platt, vira uma probabilidade $p$.
+O \vid{lateral\_c} ficou fora do treino, para medir se o classificador
+funciona numa gravação nova.
 
 \begin{figure}[!tb]
 \centering
-\includegraphics[width=.72\textwidth]{passos.jpg}
-\caption{Passos intermediários (quadro 3287). Em (d), as 16 candidatas do HSV:
-em amarelo, as descartadas pelo score; em azul, as duas que seguem para a trilha;
-a cruz verde é a marcação.}
+\includegraphics[width=.6\textwidth]{passos.jpg}
+\caption{Passos intermediários (quadro 3287). Em (d), as 16 candidatas do HSV.
+Em amarelo, as descartadas pelo score. Em azul, as duas que seguem para a
+trilha. A cruz verde é a marcação.}
 \label{fig:passos}
 \end{figure}
+
+\textbf{Filtro e parâmetros.} O filtro de Kalman do pipeline foi implementado
+pelos autores, em NumPy. O \texttt{cv2.KalmanFilter} aparece só num teste
+automatizado, que serve para conferir essa implementação: os dois filtros
+recebem as mesmas matrizes e a mesma sequência sintética, com oclusões e
+falhas, e $\mathbf{x}^-$, $P^-$, $\mathbf{x}$ e $P$ coincidem com tolerância de
+$10^{-9}$ para $\sigma_a$ = 5, 200 e 3000. O desvio-padrão
+medido do detector é de 0,1--0,2~px com a bola parada e 0,3--0,5~px com ela
+rolando. O valor adotado, $\sigma_m = 1{,}5$~px, é um ruído \emph{efetivo}, que
+cobre também o que o modelo não explica entre quadros (o centroide de uma bola
+meio segmentada ou borrada). Com o valor medido, $K \to 0{,}99$, a elipse
+encolhe e o acerto cai 4~pontos. O padrão é $\sigma_a = 2000$~px/s$^2$ com
+detecção de manobra: se uma medição aceita tem $d^2 > 3$, a predição seguinte
+usa $8\sd$, o que abre a região de busca logo após um chute sem deixar o filtro
+nervoso o tempo todo. O semieixo maior da região de busca tem um teto de 60~px
+(cerca de 4 diâmetros da bola). Sem ele, após alguns quadros no escuro, a
+elipse cobria os pés próximos.
 
 \textbf{Associação e trilha.} Entre as candidatas dentro da elipse, fica a de
 menor $d^2 - 2\ln p$: a geometria manda e a aparência desempata. Uma trilha
 nasce na candidata de maior score e é confirmada após 3 medições aceitas. Sem
-medição, o filtro segue só com a predição (``no escuro''); depois de
+medição, o filtro segue só com a predição (``no escuro''). Depois de
 \texttt{max\_dark} = 20 quadros (0,67~s), a trilha é perdida.
 
 \textbf{Visualização.} O vídeo de saída desenha a medição aceita em azul, a
 predição e a região de busca em vermelho, a estimativa em laranja com o rastro,
-e uma faixa ``NO ESCURO'' quando não há medição. Como extensão, o filtro também
-roda em metros no plano do campo ($\sm$ propagado pelo jacobiano da homografia),
-com um minimapa e a velocidade em km/h.
+e uma faixa ``NO ESCURO'' quando não há medição.
 
-\textbf{Métricas}, em px a 640$\times$360: \emph{na bola} é a fração dos
-quadros com a bola visível em que a posição fica a até 10~px da marcação;
-\emph{tremor}, a mediana de $\|\mathbf{p}_{t+1} - 2\mathbf{p}_t + \mathbf{p}_{t-1}\|$;
-\emph{atraso}, o deslocamento temporal que minimiza o erro contra a marcação.
+\textbf{Campo virtual.} Foram medidas as distâncias entre escanteios e traves e
+a posição de três pilares da parede lateral, e nove marcos (traves e base da
+parede) foram marcados no primeiro quadro, que é a referência da estabilização.
+A matriz $K$ vem da calibração de Zhang \cite{zhang:00} do iPhone~15, com a
+distância focal reestimada na cena (1731~px, contra 1477~px nas fotos, por causa
+do recorte do vídeo). A pose e a altura do travessão são ajustadas por
+Levenberg--Marquardt, e a bola é projetada no plano $Z = 0{,}11$~m, a altura do
+seu centro. Como o filtro já trabalha nas coordenadas do primeiro quadro, uma
+única calibração vale para o vídeo inteiro.
+
+\textbf{Métricas}, em px a 640$\times$360. \emph{Na bola} é a fração dos
+quadros com a bola visível em que a posição fica a até 10~px da marcação.
+\emph{Tremor} é a mediana de $\|\mathbf{p}_{t+1} - 2\mathbf{p}_t + \mathbf{p}_{t-1}\|$.
+\emph{Atraso} é o deslocamento temporal que minimiza o erro contra a marcação.
 
 % ---------------------------------------------------------------------------
 \section{Resultados e discussão}
 
-Os números são do filtro em pixels, com os parâmetros padrão, nos vídeos
-inteiros; entre parênteses, a metade final de cada vídeo, não usada para treinar
-o score nem para ajustar parâmetros.
+Todos os resultados usam o filtro em pixels, com os parâmetros padrão, sobre
+os vídeos inteiros. Entre parênteses, aparece só a segunda metade de cada vídeo,
+que não foi usada para treinar o classificador nem para escolher os parâmetros
+e, por isso, mede o desempenho em dados novos.
 
-\subsection{E1: trajetória crua $\times$ filtrada}
+\subsection{Trajetória crua (detector) $\times$ filtrada (Kalman)}
 
-\begin{table}[!tb]
+\begin{table}[!b]
 \centering
-\caption{E1: detector sozinho (maior score), medição aceita pelo gating e estimativa.}
+\caption{Trajetória crua $\times$ filtrada. Detector: candidata de maior score em cada quadro, sem filtro. Medição: candidata aceita pela região de busca. Estimativa: saída do filtro.}
 \label{tab:e1}
-\small
+\footnotesize
 \begin{tabular}{lrrrrrr}
 \toprule
  & \multicolumn{3}{c}{\vid{campo\_lateral}} & \multicolumn{3}{c}{\vid{lateral\_c}} \\
 \cmidrule(lr){2-4}\cmidrule(lr){5-7}
- & detector & medição & estimativa & detector & medição & estimativa \\
+ & Detector & Medição & Estimativa & Detector & Medição & Estimativa \\
 \midrule
 Cobertura (\%)           & 81,1 & 77,9 & \textbf{95,5} & 70,2 & 58,4 & \textbf{94,9} \\
 Na bola (\%)             & 76,0 (70) & 74,9 (68) & \textbf{81,5 (74)} & 63,0 (68) & 54,8 (57) & \textbf{66,6 (66)} \\
@@ -216,35 +251,48 @@ Atraso (quadros)         & 0,18 & 0,22 & 0,25 & 0,28 & 0,36 & 0,23 \\
 \end{tabular}
 \end{table}
 
-O filtro faz três coisas (Tabela~\ref{tab:e1}). \textbf{Preenche as falhas do
-detector:} a estimativa cobre 95\% dos quadros e fica na bola 7 e 12 pontos
-acima das medições, graças aos quadros sem medição. \textbf{Descarta medições
-espúrias:} o gating recusa um terço das saídas do detector com a bola invisível
-e elimina os saltos entre objetos (106 $\to$ 3). \textbf{Suaviza:} o tremor cai
-22\%. Já o erro mediano contra a marcação, nos quadros com medição, é o mesmo
-(2,14 $\times$ 2,17~px e 2,55 $\times$ 2,53~px): com $K \approx 0{,}8$ o filtro
-segue o detector de perto, e o erro restante está na própria marcação. O
-atraso fica abaixo de meio quadro. Os saltos da estimativa são, na maioria, a
-volta da medição depois de um trecho no escuro (Figura~\ref{fig:e1}).
+A Tabela~\ref{tab:e1} compara três trajetórias. A do detector usa, em cada
+quadro, a candidata de maior score, sem filtro. A das medições usa só as
+candidatas aceitas pela região de busca. A da estimativa é a saída do filtro,
+que existe também nos quadros sem medição. A cobertura é a fração dos quadros
+com alguma posição, e um salto é um deslocamento acima de 20~px entre dois
+quadros seguidos.
+
+O filtro contribui de três formas. Primeiro, \textbf{preenche as falhas do
+detector}: a estimativa cobre 95\% dos quadros, contra 78\% e 58\% das
+medições, e a fração de quadros com a estimativa na bola sobe 7 e 12 pontos
+percentuais.
+Segundo, \textbf{descarta medições erradas}: nos quadros em que a bola está
+invisível, a região de busca recusa cerca de um terço das saídas do detector
+(132 $\to$ 88 e 106 $\to$ 68) e quase elimina os saltos entre objetos
+(106 $\to$ 3 e 136 $\to$ 4). Terceiro, \textbf{suaviza a trajetória}: o
+tremor cai cerca de 22\% em relação às medições. Nos quadros com medição,
+porém, o erro mediano da estimativa e o da medição são quase iguais (2,14 e
+2,17~px no \vid{campo\_lateral}, 2,55 e 2,53~px no \vid{lateral\_c}). Com
+ganho $K \approx 0{,}8$, o filtro segue o detector de perto, e o erro que
+resta está na própria marcação manual. O atraso fica abaixo de meio quadro. Os
+saltos que ainda aparecem na estimativa são, em geral, a volta à medição
+depois de um trecho no escuro (Figura~\ref{fig:e1}).
 
 \begin{figure}[!tb]
 \centering
-\includegraphics[width=.5\textwidth]{e1_trecho.png}
-\caption{E1, quadros 295--385 do \vid{campo\_lateral}, coordenada $x$. Em
+\includegraphics[width=.4\textwidth]{e1_trecho.png}
+\caption{Trajetória crua $\times$ filtrada, quadros 295--385 do \vid{campo\_lateral}, coordenada $x$. Em
 vermelho, a predição no escuro, que segue a última velocidade quando a bola para.}
 \label{fig:e1}
 \end{figure}
 
-\subsection{E2: três valores de $\Sigma_d$}
+\subsection{Três valores de $\Sigma_d$}
 
 \begin{table}[!tb]
 \centering
-\caption{E2: filtro teimoso, intermediário e nervoso ($\sigma_m = 1{,}5$~px fixo).}
+\caption{Três valores de $\Sigma_d$ e o filtro adaptativo ($\sigma_m = 1{,}5$~px fixo).}
 \label{tab:e2}
-\small
+\footnotesize
 \begin{tabular}{lrrrr}
 \toprule
-$\sigma_a$ (px/s$^2$) & 300 (teimoso) & 1000 & 4000 (nervoso) & 2000 + manobra \\
+ & Teimoso & Intermediário & Nervoso & Adaptativo \\
+$\sigma_a$ (px/s$^2$)                 & 300 & 1000 & 4000 & 2000 + manobra \\
 \midrule
 $K$ da posição em regime              & 0,48 & 0,70 & 0,90 & 0,81 \\
 Na bola, \vid{campo\_lateral} (\%)    & 67,3 (65) & 80,9 (73) & 79,2 (71) & \textbf{81,5 (74)} \\
@@ -252,23 +300,30 @@ Na bola, \vid{lateral\_c} (\%)        & 50,9 (43) & 59,4 (54) & \textbf{69,7 (74
 Tremor (px, CL / LC)                  & 0,36 / 0,39 & 0,59 / 0,64 & 0,82 / 0,94 & 0,72 / 0,81 \\
 Saltos $>$ 20 px (CL / LC)            & 59 / 97 & 56 / 102 & 102 / 164 & 55 / 138 \\
 Atraso (quadros, CL)                  & 0,37 & 0,31 & 0,23 & 0,25 \\
-Maior chute seguido (px/s)            & $<$ 200 & 200 & 500 & 200 \\
+Maior chute sintético seguido (px/s)  & $<$ 200 & 200 & 500 & 200 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-A Tabela~\ref{tab:e2} mostra o compromisso elefante
-$\times$ peixinho-dourado. O filtro \textbf{teimoso} confia na memória: tem o
-menor tremor (0,36~px), mas, quando a bola é chutada, a medição cai fora da
-elipse e ele a perde, até num chute sintético fraco, de 200~px/s. O
-\textbf{nervoso} esquece o passado e segue chutes de 500~px/s, mas treme 2,3 vezes mais e salta para outros
-objetos com mais frequência. Aqui o atraso do teimoso não aparece como
-deslocamento (0,4 quadro), mas como \emph{perda} da bola no chute. O melhor
-$\sigma_a$ depende do jogo: no \vid{lateral\_c}, com mais toques curtos, o
-nervoso vence. O padrão adaptativo fica entre os dois: tem o tremor de um filtro
-intermediário fora das manobras e abre a região de busca logo depois delas.
+A Tabela~\ref{tab:e2} compara quatro filtros: o teimoso ($\sigma_a$ = 300
+px/s$^2$), o intermediário (1000), o nervoso (4000) e o adaptativo, que é o
+padrão do sistema ($\sigma_a$ = 2000 com a detecção de manobra da Seção~3). A
+última linha vem de um chute sintético: uma bola simulada, sem ruído, anda a
+100~px/s e, num quadro, ganha de repente mais 200 ou 500~px/s. O valor indicado
+é o maior desses saltos que o filtro acompanha sem perder a bola.
 
-\subsection{E3: oclusão de 10 a 30 quadros}
+Os resultados reproduzem o compromisso elefante $\times$ peixinho-dourado. O
+\textbf{teimoso} confia no modelo: tem o menor tremor (0,36~px), mas, quando a
+bola é chutada, a medição cai fora da região de busca e ele perde a bola, mesmo
+no chute de 200~px/s. Por isso, o atraso dele não aparece como deslocamento
+(0,37 quadro), mas como \emph{perda} da bola. O \textbf{nervoso} confia na
+medição: acompanha o chute de 500~px/s, mas treme 2,3 vezes mais e salta para
+outros objetos com mais frequência. O melhor $\sigma_a$ depende do jogo: no
+\vid{lateral\_c}, com mais toques curtos, o nervoso tem o maior acerto. O
+\textbf{adaptativo} fica entre os dois: fora das manobras, treme como um filtro
+intermediário, e logo depois delas abre a região de busca.
+
+\subsection{Oclusão de 10 a 30 quadros}
 
 \textbf{Oclusão proposital.} No \vid{campo\_lateral}, um jogador passa de
 propósito na frente da bola, que fica 28 quadros sem aparecer (3375--3402), 25
@@ -281,28 +336,28 @@ correção é retomada na mesma trilha no primeiro quadro em que a bola volta
 
 \begin{figure}[!tb]
 \centering
-\includegraphics[width=.56\textwidth]{oclusao.jpg}
-\caption{E3, oclusão proposital com \texttt{max\_dark} = 30: antes, com 12 e
+\includegraphics[width=.46\textwidth]{oclusao.jpg}
+\caption{Oclusão proposital com \texttt{max\_dark} = 30: antes, com 12 e
 24 quadros no escuro (elipse vermelha: região de busca) e a retomada.}
 \label{fig:oclusao}
 \end{figure}
 
 \textbf{Oclusão simulada.} Para medir o erro durante a oclusão, quando não há
-marcação, apagamos as candidatas junto à bola em trechos de 10, 20 e 30
-quadros em que ela estava sendo rastreada (20 a 28 trechos por duração e vídeo)
-e comparamos a trajetória com a marcação (Tabela~\ref{tab:e3}).
+marcação, as candidatas junto à bola foram apagadas em trechos de 10, 20 e 30
+quadros em que ela estava sendo rastreada (20 a 28 trechos por duração e vídeo),
+e a trajetória foi comparada com a marcação (Tabela~\ref{tab:e3}).
 
 \begin{table}[!tb]
 \centering
-\caption{E3, oclusão simulada: trilha mantida, quadros da oclusão recuperados
+\caption{Oclusão simulada: trilha mantida, quadros da oclusão recuperados
 (estimativa a até 10~px) e erro da predição $k$ quadros após o início.}
 \label{tab:e3}
-\small
+\footnotesize
 \begin{tabular}{lrrrr}
 \toprule
  & \multicolumn{2}{c}{\vid{campo\_lateral}} & \multicolumn{2}{c}{\vid{lateral\_c}} \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}
- & mantida & recuperados & mantida & recuperados \\
+ & Mantida & Recuperados & Mantida & Recuperados \\
 \midrule
 $N = 10$                            & 100\% & 59\% & 100\% & 66\% \\
 $N = 20$                            & 100\% & 46\% & 100\% & 40\% \\
@@ -316,43 +371,76 @@ Medições erradas aceitas, $N=30$ (20 / 30)   & \multicolumn{2}{c}{44 / 24} & \
 \end{table}
 
 A predição fica perto da bola por cerca de 10 quadros (8--14~px) e depois se
-afasta, porque a bola raramente segue em linha reta por 1~s; ainda assim, a
+afasta, porque a bola raramente segue em linha reta por 1~s. Ainda assim, a
 região de busca, que cresce com $P^-$, permite retomar a bola na maioria das
 oclusões. O limite no escuro é um compromisso: com 30, as oclusões de 1~s são
 atravessadas, mas no vídeo inteiro do \vid{lateral\_c} a predição longa
-encontra mais objetos errados (na bola, 66,6 $\to$ 63,0\%). Mantivemos 20 como
-padrão e usamos 30 na demonstração da oclusão proposital.
+encontra mais objetos errados (na bola, 66,6 $\to$ 63,0\%). Por isso, o padrão ficou em 20, e a
+demonstração da oclusão proposital usa 30.
+
+\subsection{Campo virtual}
+
+\begin{figure}[!b]
+\centering
+\includegraphics[width=.85\textwidth]{minimapa.jpg}
+\caption{Campo virtual no \vid{lateral\_c}. (a) Calibração no primeiro
+quadro: malha de 1~m no chão (amarelo), linha do gol (vermelho), laterais
+(azul), traves (magenta) e marcos (verde). (b) Minimapa no quadro 961, com o
+gol em cima, a câmera à esquerda, o chão visível em verde-claro, a medição
+(azul), a estimativa (laranja) e o rastro dos últimos 3~s.}
+\label{fig:minimapa}
+\end{figure}
+
+A Figura~\ref{fig:minimapa} mostra a calibração do \vid{lateral\_c}, com erro
+de reprojeção de 2,4~px na resolução original, e o minimapa. Três valores que não foram impostos ao
+ajuste são plausíveis: travessão de 2,13~m (2,09~m no \vid{campo\_lateral},
+mesmo gol), câmera a 1,14~m do chão e primeiro pilar com 0,30~m, igual à
+medida. A velocidade da bola tem mediana de 4,7~km/h e percentil 95 de 24~km/h.
+Como a homografia só vale para o chão, a bola no ar aparece mais longe do que
+está.
 
 \subsection{Desempenho e limitações}
 
 Num computador sem GPU (Intel Core i5-11400F, 6 núcleos, OpenCV 5.0), o
 sistema completo, da leitura do vídeo original (1080p, HEVC) à estimativa,
 roda a \textbf{41,8~quadros/s} a 640$\times$360 e a \textbf{36,9} a
-853$\times$480 (16:9, com mais pixels que 640$\times$480); com a entrada já
-reduzida, a 46,2 e 39,5. Leitura, estabilização e detector rodam em
-\textit{threads} paralelas (em sequência: 31,0 e 27,5, com a mesma trilha);
-Kalman, gating e trilha custam 0,3~ms por quadro.
+853$\times$480. Leitura, estabilização e detector rodam em \textit{threads}
+paralelas. Sem esse paralelismo, as taxas caem para 31,0 e 27,5~quadros/s, com
+a mesma trilha.
+Kalman, gating e trilha custam 0,3~ms por quadro, e o desenho do minimapa,
+cerca de 0,6~ms (medido à parte), o que não altera a taxa de forma perceptível.
 
 \textbf{Limitações.} Quando um pé cobre a bola, ele está onde a predição a
-espera, dentro da região de busca: o gating não pode recusá-lo, só a
-aparência, e daí vêm as medições aceitas com a bola invisível. O score foi
-treinado no \vid{campo\_lateral}; no \vid{lateral\_c}, gravado depois, o acerto
-cai de 81,5\% para 66,6\%: a bola, meio na sombra, é segmentada em pedaços, e a
-cena tem tênis brancos. O detector exige grama em volta da candidata, por isso
-não vê a bola no ar, e chutes acima de 500~px/s escapam de qualquer $\sigma_a$
-testado. Os números vêm de um computador x86; num Mac (ARM), o
-\vid{lateral\_c} deu 71,2\%: o FFmpeg arredonda o HDR de 10~bits de outro jeito.
+espera, dentro da região de busca. O gating não pode recusá-lo, só a
+aparência, e daí vêm as medições aceitas com a bola invisível. O classificador
+foi treinado só no \vid{campo\_lateral}, e no \vid{lateral\_c} o acerto cai de
+81,5\% para 66,6\%, principalmente porque a bola, meio na sombra, é segmentada
+em pedaços. O detector exige grama em volta da candidata, por isso não vê a
+bola no ar, e chutes acima de 500~px/s escapam de qualquer $\sigma_a$
+testado.
 
 % ---------------------------------------------------------------------------
 \section{Conclusão}
 
-O filtro de Kalman implementado pela dupla, validado contra o OpenCV, cumpriu os
-três papéis do rastreamento por detecção: diz onde procurar (a região de busca
-separa a bola de pés e mãos), cobre as falhas do detector (cobertura de 58--78\%
-para 95\%) e suaviza a trajetória (tremor $-22\%$), com atraso abaixo de meio
-quadro. No E2, o filtro teimoso suaviza, mas perde a bola em cada chute. O que
-não funcionou tão bem está no sensor: a bola na sombra ou no ar e o pé sobre ela. Numa cena real, o filtro contribui mais pela associação e
-pela predição no escuro do que pela suavização.
+O filtro de Kalman implementado neste trabalho, validado contra a implementação do
+OpenCV, cumpriu as três funções esperadas no rastreamento por detecção. A região de
+busca, derivada da covariância prevista, separa a bola de pés e mãos. A predição cobre
+as falhas do detector e eleva a cobertura de 58--78\% para 95\% dos quadros. A correção
+suaviza a trajetória, com redução de 22\% no tremor e atraso inferior a meio quadro. As
+principais falhas estão no sensor: a bola na sombra ou no ar e o pé sobre ela. Numa
+cena real como esta, a maior contribuição do filtro está na associação das medições e
+na predição durante as falhas, e não na suavização.
+
+O trabalho mostrou, assim, que o filtro só é tão bom quanto o sensor que o alimenta:
+os maiores ganhos de acerto vieram de melhorar o detector e a escolha das candidatas,
+sem alterar o filtro. Também ficou claro que seus parâmetros precisam vir do
+comportamento observado no vídeo, e não só da teoria. O ruído de medição medido
+(0,1--0,5~px) piorou o rastreamento, enquanto o valor efetivo de 1,5~px funcionou
+melhor. No ruído de processo, o atraso do filtro teimoso não aparece como deslocamento,
+mas como perda da bola no chute. Antes de filtrar, ainda foi preciso estabilizar a
+câmera na mão, para que o balanço não fosse interpretado como velocidade da bola. Por
+fim, um classificador ajustado a um vídeo não se transfere direto a outro: com outra
+iluminação e outro balanço de branco, o acerto caiu de 81,5\% para 66,6\%.
 
 \textbf{Divisão de tarefas.} Gabriel: gravação dos vídeos e medidas do campo,
 marcação manual, detector (vários limiares e balanço de branco), score por SVM,
@@ -362,7 +450,7 @@ filtro de Kalman, gating e trilha, estabilização, score combinado, geometria d
 campo e minimapa, primeira versão dos experimentos e relatório. Os dois
 revisaram todo o código.
 
-{\small
+{\footnotesize
 \bibliographystyle{sbc}
 \bibliography{relatorio}
 }

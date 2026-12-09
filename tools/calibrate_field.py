@@ -27,7 +27,11 @@ import numpy as np
 from src.field import POSTS_X, GOAL_LINE_LENGTH, LandmarkSet, calibrate, iphone15_video_K
 
 
-def draw_overlay(img: np.ndarray, calib, lm: LandmarkSet, depth: float = 15.0) -> np.ndarray:
+def draw_overlay(img: np.ndarray, calib, lm: LandmarkSet, depth: float = 15.0,
+                 info: bool = True, lw: int = 1) -> np.ndarray:
+    """Campo projetado sobre o quadro. `info=False` omite a linha de texto com f, rms, h e câmera,
+    e `lw` multiplica a espessura das linhas (os dois são usados na figura do relatório, que é
+    reduzida e na qual os valores vão para o texto)."""
     out = img.copy()
 
     def seg(P, Q, col, th=2):
@@ -36,7 +40,7 @@ def draw_overlay(img: np.ndarray, calib, lm: LandmarkSet, depth: float = 15.0) -
         depth = (calib.R @ pts.T).T[:, 2] + calib.t[2]          # só o que está na frente da câmera
         ok = np.all(np.abs(uv) < 1e5, axis=1) & (depth > 0.3)
         if ok.sum() >= 2:
-            cv2.polylines(out, [uv[ok].astype(np.int32)], False, col, th, cv2.LINE_AA)
+            cv2.polylines(out, [uv[ok].astype(np.int32)], False, col, th * lw, cv2.LINE_AA)
 
     for X in range(0, int(GOAL_LINE_LENGTH) + 1):
         seg([X, 0, 0], [X, depth, 0], (0, 200, 255), 1)
@@ -50,7 +54,9 @@ def draw_overlay(img: np.ndarray, calib, lm: LandmarkSet, depth: float = 15.0) -
         seg([X, 0, 0], [X, 0, h], (255, 0, 255), 3)
     seg([POSTS_X[0], 0, h], [POSTS_X[1], 0, h], (255, 0, 255), 3)
     for p in lm.points:
-        cv2.circle(out, tuple(int(round(v)) for v in p.xy), 7, (0, 255, 0), 2)
+        cv2.circle(out, tuple(int(round(v)) for v in p.xy), 7 * lw, (0, 255, 0), 2 * lw)
+    if not info:
+        return out
     cv2.putText(out, f"f={calib.K[0, 0]:.0f}px  rms={calib.rms_px:.2f}px  h={h:.2f}m  "
                      f"camera=({calib.camera_center[0]:.1f}, {calib.camera_center[1]:.1f}, "
                      f"{calib.camera_center[2]:.2f}) m",

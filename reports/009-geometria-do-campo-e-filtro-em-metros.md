@@ -207,3 +207,24 @@ O maior resíduo restante é o da trave longe: 4,7 px na base e 4,2 px no topo.
 - 93 fps.
 
 Comando: `python -m src.main videos/lateral_c.MOV --scorer data/models/ball_scorer_campo_lateral.json --metric --save-video --tag lateral_c_F2_medidas`.
+
+## Revisão (08/12): o campo virtual no relatório e o custo do minimapa
+
+**Contexto.** O relatório citava o minimapa numa frase. Como o campo virtual é a parte própria da proposta, ele ganhou um trecho em cada seção: introdução, fundamentação (modelo *pinhole*, homografia do plano e por que calibrar pela pose), materiais e métodos (medidas, marcos, K de Zhang com f reestimada, Levenberg–Marquardt, plano da bola) e uma subseção nos resultados.
+
+**Figura** (`report/figs/minimapa.jpg`, `python -m report.figuras minimapa`):
+- (a) sobreposição da calibração do `lateral_c` no quadro dos marcos;
+- (b) minimapa no quadro 961 do `lateral_c`.
+- O minimapa é redesenhado a partir do `track.csv` da rodada `python -m src.main videos/lateral_c.MOV --scorer data/models/ball_scorer_campo_lateral.json --save-video --tag fig_minimapa` (F1, padrão, macOS). O quadro foi escolhido entre janelas de 90 quadros sem troca de trilha, dentro do campo e com ≥ 80% de medição. Nele a trilha está rastreando, e a medição coincide com a estimativa.
+- `tools/calibrate_field.draw_overlay` ganhou `info=False` (sem a linha de texto) e `lw` (multiplica a espessura, para a figura reduzida). O padrão não mudou. Testes em `tests/test_calibrate_field.py`.
+
+**Números citados no relatório** (mesma rodada; `python -m report.figuras minimapa` imprime os dois primeiros):
+- velocidade nos quadros com medição: mediana de 4,7 km/h, p95 de 23,9 km/h (2049 quadros);
+- 98,5% das medições caem dentro do campo (X de −0,5 a 13,5 m);
+- calibração: rms de 2,44 px, h = 2,13 m, câmera a 1,14 m (seção anterior).
+
+**Custo do minimapa.** As taxas do relatório (report 048) foram medidas com `--no-field`, sem o minimapa. O minimapa só é desenhado quando o vídeo de saída é gravado.
+- Só a função `Minimap.draw` mais a junção com o quadro, repetida sobre os 1799 quadros do `campo_lateral` (0–60 s): **0,39 ms por quadro** (macOS, Apple Silicon). Isso dá menos de 2% dos 23,9 ms por quadro do Windows (41,8 quadros/s).
+- No pipeline inteiro com vídeo (`--end 60 --save-video`, com e sem `--no-field`, duas rodadas de cada): 104,3 e 94,7 quadros/s com o minimapa, 107,1 e 92,6 sem. A diferença fica dentro da variação entre rodadas.
+- `python -m report.figuras minimapa` agora imprime também esse custo, medido sobre o `lateral_c` inteiro (3715 quadros): **0,58 ms por quadro** no macOS. A diferença para os 0,39 ms acima vem do vídeo e do trecho. O relatório usa o número do script: cerca de 0,6 ms, menos de 3% do quadro no Windows, sem alterar a taxa de forma perceptível.
+- **Falta medir no Windows** (pendência em `report/PENDENCIAS.md`).
