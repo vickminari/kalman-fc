@@ -6,7 +6,7 @@ Trabalho final de Visão Computacional (UFPI, 2026.2, Prof. Kelson Aires). Dupla
 
 | Entregável | Onde está |
 |---|---|
-| Relatório (PDF, 6 páginas) | [`report/relatorio.pdf`](report/relatorio.pdf) (fonte LaTeX em [`report/`](report/)) |
+| Relatório (PDF, 7 páginas) | [`report/relatorio.pdf`](report/relatorio.pdf) (fonte LaTeX em [`report/`](report/)) |
 | Vídeo de demonstração (1:32) | [Google Drive](https://drive.google.com/drive/folders/1hXzP4CNUjGQO7pOYsEOfk_iwmfEEQVic?usp=sharing), na raiz da pasta: `kalman_fc_demo_h264.mp4` (H.264, toca em qualquer player) e `kalman_fc_demo.mp4` (MPEG-4, como sai do script) |
 | Vídeos gravados pela dupla | [Google Drive](https://drive.google.com/drive/folders/1hXzP4CNUjGQO7pOYsEOfk_iwmfEEQVic?usp=sharing), pasta `videos_gravados` |
 | Marcações manuais (verdade de campo) | [`data/annotations/`](data/annotations/) |
@@ -71,7 +71,7 @@ Os vídeos não vão para o git, porque são grandes. Baixe-os da pasta `videos_
 | No Drive | Salvar em `videos/` como | Conteúdo | Uso |
 |---|---|---|---|
 | `campo_lateral.MOV` | `campo_lateral.MOV` | 1920×1080, 30 fps, 139 s, câmera na lateral | Base: marcação completa, calibração do campo, oclusão proposital |
-| `IMG_1672.MOV` | `lateral_c.MOV` | 1920×1080, 30 fps, 124 s, mesma posição, outro dia | Base: marcação completa, não usado no treino do score |
+| `IMG_1672.MOV` | `lateral_c.MOV` | 1920×1080, 30 fps, 124 s, mesma posição, outro dia | Base: marcação completa, calibração do campo, não usado no treino do score |
 | `IMG_1671.MOV` | `lateral_b.MOV` | 3840×2160, 60 fps, 133 s | Teste qualitativo (sem marcação) |
 | `campo_centro.MOV` | `campo_centro.MOV` | 1920×1080, 30 fps, câmera no meio-campo | Primeira fase do trabalho; saiu da análise final ([report 037](reports/037-novos-videos-da-lateral.md)) |
 
@@ -147,7 +147,7 @@ python -m experiments.e2_sigma_a videos/campo_lateral.MOV --scorer data/models/b
 python -m experiments.e3_occlusion videos/campo_lateral.MOV --scorer data/models/ball_scorer_campo_lateral.json --max-dark 20 30
 ```
 
-Para o `lateral_c`, troque o vídeo e mantenha o mesmo `--scorer`. Esse vídeo não tem calibração do campo, então não roda `--metric`.
+Para o `lateral_c`, troque o vídeo e mantenha o mesmo `--scorer`. Ele também tem calibração do campo (`data/calib/lateral_c_field.json`), então roda com `--metric`.
 
 Para varrer parâmetros da trilha sobre o mesmo cache:
 
@@ -161,6 +161,7 @@ python -m experiments.replay_tracker videos/campo_lateral.MOV --scorer data/mode
 python -m report.figuras passos      # passos intermediários do detector
 python -m report.figuras recortes    # recortes dos gráficos do E1 e do E2 (rode o E1 e o E2 antes)
 python -m report.figuras oclusao     # oclusão proposital (rode antes o comando com --tag oclusao_real)
+python -m report.figuras minimapa    # campo virtual (rode antes o lateral_c com --tag fig_minimapa)
 cd report && pdflatex relatorio && bibtex relatorio && pdflatex relatorio && pdflatex relatorio
 ```
 

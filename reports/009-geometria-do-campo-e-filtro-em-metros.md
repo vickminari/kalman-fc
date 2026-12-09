@@ -228,3 +228,27 @@ Comando: `python -m src.main videos/lateral_c.MOV --scorer data/models/ball_scor
 - No pipeline inteiro com vídeo (`--end 60 --save-video`, com e sem `--no-field`, duas rodadas de cada): 104,3 e 94,7 quadros/s com o minimapa, 107,1 e 92,6 sem. A diferença fica dentro da variação entre rodadas.
 - `python -m report.figuras minimapa` agora imprime também esse custo, medido sobre o `lateral_c` inteiro (3715 quadros): **0,58 ms por quadro** no macOS. A diferença para os 0,39 ms acima vem do vídeo e do trecho. O relatório usa o número do script: cerca de 0,6 ms, menos de 3% do quadro no Windows, sem alterar a taxa de forma perceptível.
 - **Falta medir no Windows** (pendência em `report/PENDENCIAS.md`).
+
+## Revisão (08/12, noite): números do campo virtual no Windows
+
+**Contexto.** Os números da revisão anterior foram medidos no macOS (ARM). O resto do relatório usa os do Windows (x86, report 047), e o relatório não avisa da diferença. Refeito na mesma máquina do resto.
+
+**Comandos:**
+
+```bash
+python -m src.main videos/lateral_c.MOV --scorer data/models/ball_scorer_campo_lateral.json --save-video --tag fig_minimapa
+python -m report.figuras minimapa
+```
+
+| | macOS (ARM) | **Windows (i5-11400F)** |
+|---|---:|---:|
+| Velocidade nos quadros com medição: mediana | 4,7 km/h | **4,7 km/h** |
+| Velocidade: p95 | 23,9 km/h | **23,8 km/h** |
+| Quadros com medição | 2049 | 1940 |
+| Medições dentro do campo | 98,5% | 99,4% |
+| Desenho do minimapa (`lateral_c` inteiro, 3715 quadros) | 0,58 ms | **1,61 ms** |
+
+- **Velocidade:** o relatório continua com "mediana de 4,7 km/h e percentil 95 de 24 km/h", que arredonda os dois.
+- **Minimapa:** 1,61 ms é ~7% dos 23,9 ms por quadro (41,8 quadros/s, medidos com `--no-field`). O relatório passou a dizer "cerca de 1,6 ms, menos de 7% do tempo de um quadro", no lugar de "0,6 ms, sem alterar a taxa de forma perceptível".
+- **Figura 5:** o quadro 961 continua com a bola rastreada, medição e rastro; o quadro não mudou.
+- A calibração (rms 2,44 px, travessão 2,13 m, câmera a 1,14 m, pilar 0,30 m) depende só dos marcos e não muda entre máquinas.

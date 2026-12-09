@@ -32,6 +32,11 @@
 
 \maketitle
 
+{\centering\footnotesize\urlstyle{same}
+\textbf{Código-fonte e README:} \url{https://github.com/vickminari/kalman-fc}\\
+\textbf{Vídeo de demonstração (\texttt{kalman\_fc\_demo\_h264.mp4}) e vídeos gravados:}\\
+\mbox{\url{https://drive.google.com/drive/folders/1hXzP4CNUjGQO7pOYsEOfk_iwmfEEQVic}}\par}
+
 % ---------------------------------------------------------------------------
 \section{Introdução}
 
@@ -110,8 +115,7 @@ a 20~px na resolução de processamento (640$\times$360). Como o vídeo é 16:9,
 desempenho também foi medido em 853$\times$480, que mantém a altura de 480~px
 do requisito de 640$\times$480. O centro da bola foi
 marcado à mão em todos os quadros dos dois vídeos (2651 e 3204 quadros com a
-bola visível). A Figura~\ref{fig:pipeline} resume o pipeline. O código e as
-marcações estão em \url{https://github.com/vickminari/kalman-fc}.
+bola visível), que acompanham o código. A Figura~\ref{fig:pipeline} resume o pipeline.
 
 \begin{figure}[!b]
 \centering
@@ -213,7 +217,8 @@ distância focal reestimada na cena (1731~px, contra 1477~px nas fotos, por caus
 do recorte do vídeo). A pose e a altura do travessão são ajustadas por
 Levenberg--Marquardt, e a bola é projetada no plano $Z = 0{,}11$~m, a altura do
 seu centro. Como o filtro já trabalha nas coordenadas do primeiro quadro, uma
-única calibração vale para o vídeo inteiro.
+única calibração vale para o vídeo inteiro. Há também uma versão do filtro em
+metros, com $\sm$ levado ao campo pelo jacobiano $J$ da homografia ($J\sm J^T$).
 
 \textbf{Métricas}, em px a 640$\times$360. \emph{Na bola} é a fração dos
 quadros com a bola visível em que a posição fica a até 10~px da marcação.
@@ -267,7 +272,7 @@ invisível, a região de busca recusa cerca de um terço das saídas do detector
 (132 $\to$ 88 e 106 $\to$ 68) e quase elimina os saltos entre objetos
 (106 $\to$ 3 e 136 $\to$ 4). Terceiro, \textbf{suaviza a trajetória}: o
 tremor cai cerca de 22\% em relação às medições. Nos quadros com medição,
-porém, o erro mediano da estimativa e o da medição são quase iguais (2,14 e
+porém, o erro mediano da medição e o da estimativa são quase iguais (2,14 e
 2,17~px no \vid{campo\_lateral}, 2,55 e 2,53~px no \vid{lateral\_c}). Com
 ganho $K \approx 0{,}8$, o filtro segue o detector de perto, e o erro que
 resta está na própria marcação manual. O atraso fica abaixo de meio quadro. Os
@@ -408,7 +413,7 @@ roda a \textbf{41,8~quadros/s} a 640$\times$360 e a \textbf{36,9} a
 paralelas. Sem esse paralelismo, as taxas caem para 31,0 e 27,5~quadros/s, com
 a mesma trilha.
 Kalman, gating e trilha custam 0,3~ms por quadro, e o desenho do minimapa,
-cerca de 0,6~ms (medido à parte), o que não altera a taxa de forma perceptível.
+cerca de 1,6~ms (medido à parte), menos de 7\% do tempo de um quadro.
 
 \textbf{Limitações.} Quando um pé cobre a bola, ele está onde a predição a
 espera, dentro da região de busca. O gating não pode recusá-lo, só a
@@ -439,8 +444,9 @@ comportamento observado no vídeo, e não só da teoria. O ruído de medição m
 melhor. No ruído de processo, o atraso do filtro teimoso não aparece como deslocamento,
 mas como perda da bola no chute. Antes de filtrar, ainda foi preciso estabilizar a
 câmera na mão, para que o balanço não fosse interpretado como velocidade da bola. Por
-fim, um classificador ajustado a um vídeo não se transfere direto a outro: com outra
-iluminação e outro balanço de branco, o acerto caiu de 81,5\% para 66,6\%.
+fim, o que foi ajustado num vídeo não se transfere direto a outro: no \vid{lateral\_c},
+a bola, meio na sombra, é segmentada em pedaços com mais frequência, e o acerto caiu
+de 81,5\% para 66,6\%.
 
 \textbf{Divisão de tarefas.} Gabriel: gravação dos vídeos e medidas do campo,
 marcação manual, detector (vários limiares e balanço de branco), score por SVM,
